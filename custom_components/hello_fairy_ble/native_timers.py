@@ -48,7 +48,8 @@ def build_clock_sync(timestamp: int, utc_offset_minutes: int) -> bytes:
     """Cmd05: UTC Unix seconds BE4, positive flag, absolute offset BE2 minutes.
 
     The captured device echoed this command. Clock persistence and future DST
-    handling remain unconfirmed; synchronize explicitly, never on every upload.
+    handling remain unconfirmed; written explicitly, and at the start of in-step
+    multi-curtain animation uploads only.
     """
     _integer(timestamp, 0, 0x7FFFFFFF, "timestamp")
     _offset(utc_offset_minutes)

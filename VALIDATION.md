@@ -64,7 +64,9 @@ New rc4 and rc5 behavior has automated coverage and is covered by the subsequent
 
 The focused rc5 physical check is a single-curtain Energy music response after explicit capability inspection, described in STUDIO_GUIDE.md. Hardware timing, schedule persistence/execution and the additional rc4 library/playback behavior remain outside the existing rc3 confirmation. Existing rc3 hardware confirmation should not be discarded or re-labelled as untested.
 
-Unverified limits remain: other firmware/DIY types, direct adapters, extended-load radio reliability, cross-curtain phase alignment, pixel readback and future HA/ESPHome releases. These are separate from the user's successful test of the supported setup.
+Unverified limits remain: other firmware/DIY types, direct adapters, extended-load radio reliability, in-step uploads on 2.1.x hardware or beyond two curtains, pixel readback and future HA/ESPHome releases. These are separate from the user's successful test of the supported setup.
+
+In-step two-curtain animation uploads were confirmed by a contributor on two 400-LED 20×20 curtains behind one ESPHome Bluetooth proxy (Home Assistant 2026.7.4, the same wire sequence applied to 2.0.0): pictures in the right order and in step over several evenings of playlists, with an offset that is barely visible on some pictures. Automated tests cover the 2.1.x code.
 
 ## Reproducing checks
 
