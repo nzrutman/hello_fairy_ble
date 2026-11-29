@@ -13,6 +13,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components import hello_fairy_ble as integration
 from custom_components.hello_fairy_ble import RuntimeData
+from custom_components.hello_fairy_ble.api import InStepUploadUnavailable
 from custom_components.hello_fairy_ble.const import DOMAIN
 from custom_components.hello_fairy_ble.library import (
     StudioLibrary,
@@ -21,6 +22,8 @@ from custom_components.hello_fairy_ble.library import (
 )
 
 from .conftest import ADDRESS
+
+IN_STEP = "custom_components.hello_fairy_ble.library.async_set_two_picture_animations_in_step"
 
 
 def design(width=20, kind="picture"):
@@ -168,10 +171,13 @@ async def test_serial_split_settings_then_hold(library, kind):
     async def hold(seconds):
         order.append(f"hold{seconds}")
 
-    with patch.object(library, "_hold", hold):
+    # Without an in-step upload, curtains are served one after the other.
+    unavailable = AsyncMock(side_effect=InStepUploadUnavailable("no shared slots"))
+    with patch.object(library, "_hold", hold), patch(IN_STEP, unavailable):
         await library.command("start", {"addresses": [a.device_address, b.device_address]})
         await library._task
     assert order == ["frame0", "settings0", "frame1", "settings1", "hold10"]
+    assert unavailable.await_count == (1 if kind == "animation" else 0)
     assert library.status["state"] == "completed"
 
 
@@ -374,3 +380,34 @@ async def test_normal_entities_stop_background_before_controlling(hass, action):
     else:
         await entity.async_turn_on()
     assert order == ["stop", "control"]
+
+
+async def test_multi_curtain_animation_is_uploaded_in_step(library):
+    a = curtain(library.hass)
+    b = curtain(library.hass, "AA:BB:CC:DD:EE:02")
+    await saved(library, 40, "animation")
+    with patch(IN_STEP, AsyncMock()) as in_step, patch.object(library, "_hold", AsyncMock()):
+        await library.command("start", {"addresses": [a.device_address, b.device_address]})
+        await library._task
+    coordinators, frames, playback = in_step.await_args.args
+    assert coordinators == [a, b]
+    assert [[len(f) for f in pair] for pair in frames] == [[400, 400], [400, 400]]
+    assert playback == ("animation", "blink", 30, 75)
+    for c in (a, b):
+        c.set_two_picture_animation.assert_not_awaited()
+        c.set_diy_playback.assert_not_awaited()
+    assert library.status["state"] == "completed"
+
+
+async def test_in_step_failure_after_writes_is_not_replayed(library):
+    a = curtain(library.hass)
+    b = curtain(library.hass, "AA:BB:CC:DD:EE:02")
+    await saved(library, 40, "animation", loop=True)
+    with patch(IN_STEP, AsyncMock(side_effect=ConnectionError("lost link"))) as in_step:
+        await library.command("start", {"addresses": [a.device_address, b.device_address]})
+        await library._task
+    in_step.assert_awaited_once()
+    assert library.status["state"] == "error"
+    assert "lost link" in library.status["message"]
+    a.set_two_picture_animation.assert_not_awaited()
+    b.set_two_picture_animation.assert_not_awaited()

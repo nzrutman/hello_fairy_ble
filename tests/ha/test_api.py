@@ -12,9 +12,12 @@ from bleak.backends.device import BLEDevice
 
 from custom_components.hello_fairy_ble.api import (
     CACHE_REFRESH_SETTLE_DELAY,
+    GROUP_ALONE_PACKET,
     UNCACHED_CONNECT_TIMEOUT,
     HelloFairyAPI,
     HelloFairyConnectionPool,
+    InStepUploadUnavailable,
+    set_two_picture_animations_in_step,
 )
 from custom_components.hello_fairy_ble.diy_controls import decode_device_info, decode_status
 from custom_components.hello_fairy_ble.pixel_protocol import build_packet, validate_color_byte
@@ -619,3 +622,113 @@ async def test_connect_refreshes_ble_device_via_callback():
     assert api._ble_device is fresh
     assert establish.await_args.args[1] is fresh
     assert establish.await_args.kwargs["ble_device_callback"] is callback
+
+
+def _verified_curtain(address, pool=None):
+    api = HelloFairyAPI(BLEDevice(address, "Test curtain", {}), lambda: None, connection_pool=pool)
+    characteristic = SimpleNamespace(
+        handle=9,
+        properties=["write-without-response", "write"],
+        max_write_without_response_size=509,
+    )
+    client = SimpleNamespace(
+        is_connected=True,
+        mtu_size=512,
+        _connected_scanner=SimpleNamespace(source="test-proxy"),
+        services=SimpleNamespace(get_characteristic=lambda _: characteristic),
+        clear_cache=AsyncMock(return_value=True),
+        start_notify=AsyncMock(),
+        disconnect=AsyncMock(),
+        write_gatt_char=AsyncMock(),
+    )
+    api._client = client
+    api.state = True
+    api._verified_diy_client = client
+    api._verified_diy_source = "test-proxy"
+    api._info_client = client
+    api._device_info = CAPABILITIES.copy()
+    return api, client
+
+
+IN_STEP_FRAMES = [[[164] * 400, [60] * 400], [[1] * 400, [2] * 400]]
+IN_STEP_PLAYBACK = ("animation", "blink", 30, 75)
+# Clock, group place, two-picture upload, playback, still picture, playback.
+IN_STEP_COMMANDS = [0x05, 0x20, 0xD0, 0xD7, 0xD0, *[0xDA] * 6, 0xD7, 0xD7, *[0xDA] * 6, 0xD7]
+IN_STEP_COMMANDS += [0xD0, 0xDC, 0xD0, 0xDC, 0xD0, 0xD0, 0xDC]
+
+
+async def test_in_step_animation_reaches_curtains_together_with_one_clock():
+    pool = HelloFairyConnectionPool()
+    a, client_a = _verified_curtain("AA:BB:CC:DD:EE:01", pool)
+    b, client_b = _verified_curtain("AA:BB:CC:DD:EE:02", pool)
+    writes = []
+    for name, client in (("a", client_a), ("b", client_b)):
+
+        async def write(uuid, packet, response, name=name):
+            writes.append((name, packet))
+
+        client.write_gatt_char.side_effect = write
+    real_sleep = asyncio.sleep
+
+    async def no_wait(delay):
+        await real_sleep(0)
+
+    with patch("custom_components.hello_fairy_ble.api.asyncio.sleep", no_wait):
+        await set_two_picture_animations_in_step([a, b], IN_STEP_FRAMES, IN_STEP_PLAYBACK)
+    # Packet n reaches every curtain before packet n + 1 reaches any of them.
+    assert [name for name, _ in writes] == ["a", "b"] * 27
+    left = [packet for name, packet in writes if name == "a"]
+    right = [packet for name, packet in writes if name == "b"]
+    assert left[0] == right[0] and left[0][:3] == bytes.fromhex("aa0507")
+    assert left[1] == right[1] == GROUP_ALONE_PACKET
+    assert [p[1] for p in left] == [p[1] for p in right] == IN_STEP_COMMANDS
+    assert [p for p in left if p[1] == 0xDA] != [p for p in right if p[1] == 0xDA]
+    for api, frames in ((a, IN_STEP_FRAMES[0]), (b, IN_STEP_FRAMES[1])):
+        snapshot = api.studio_snapshot
+        assert snapshot["last_upload"]["frames"] == frames
+        assert snapshot["last_playback"]["speed"] == 30
+        assert api._diy_transfer_client is None
+
+
+async def test_in_step_refused_before_writes_when_slots_are_short():
+    pool = HelloFairyConnectionPool(max_connections=2)
+    curtains = [_verified_curtain(f"AA:BB:CC:DD:EE:{i:02X}", pool) for i in range(1, 4)]
+    with pytest.raises(InStepUploadUnavailable, match="connection slots"):
+        await set_two_picture_animations_in_step(
+            [api for api, _ in curtains], [*IN_STEP_FRAMES, IN_STEP_FRAMES[0]], IN_STEP_PLAYBACK
+        )
+    for _, client in curtains:
+        client.write_gatt_char.assert_not_awaited()
+
+
+async def test_in_step_refused_before_writes_when_one_curtain_fails_preflight():
+    a, client_a = _verified_curtain("AA:BB:CC:DD:EE:01")
+    b, client_b = _verified_curtain("AA:BB:CC:DD:EE:02")
+    client_b.mtu_size = 23
+    with pytest.raises(InStepUploadUnavailable, match="blocked before D0/DA"):
+        await set_two_picture_animations_in_step([a, b], IN_STEP_FRAMES, IN_STEP_PLAYBACK)
+    client_a.write_gatt_char.assert_not_awaited()
+    client_b.write_gatt_char.assert_not_awaited()
+
+
+async def test_in_step_link_loss_is_not_replayed():
+    a, client_a = _verified_curtain("AA:BB:CC:DD:EE:01")
+    b, client_b = _verified_curtain("AA:BB:CC:DD:EE:02")
+
+    async def write(uuid, packet, response):
+        if packet[1] == 0xDA:
+            raise BleakError("radio failed")
+
+    client_b.write_gatt_char.side_effect = write
+    with (
+        patch("custom_components.hello_fairy_ble.api.asyncio.sleep", AsyncMock()),
+        patch("bleak_retry_connector.establish_connection", AsyncMock()) as connect,
+    ):
+        with pytest.raises(BleakError, match="radio failed"):
+            await set_two_picture_animations_in_step([a, b], IN_STEP_FRAMES, IN_STEP_PLAYBACK)
+    connect.assert_not_awaited()
+    sent = [c.args[1][1] for c in client_b.write_gatt_char.await_args_list]
+    assert sent == [0x05, 0x20, 0xD0, 0xD7, 0xD0, 0xDA]
+    for api in (a, b):
+        assert api._verified_diy_client is None
+        assert api.studio_snapshot["last_upload"] is None
