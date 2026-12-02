@@ -140,7 +140,7 @@ Commands are serialized. Connection setup uses bounded retries, but uncertain wr
 
 See [STUDIO_GUIDE.md](STUDIO_GUIDE.md) for all controls, automation actions and backups, [PROTOCOL.md](PROTOCOL.md) and [NATIVE_EVIDENCE.md](NATIVE_EVIDENCE.md) for protocol evidence, and [VALIDATION.md](VALIDATION.md) for tests and hardware reports.
 
-Device reports are separate from upload history and local previews. Full pixel readback is unproven. Two-picture animations split over two curtains are uploaded in step, so both curtains change pictures together (see STUDIO_GUIDE.md). Native font uploads, extra device storage, true firmware pause and scene loops remain unavailable. Native schedules use a fixed offset and need review after timezone/DST changes. These limits do not affect the ordinary string-light controls.
+Device reports are separate from upload history and local previews. Full pixel readback is unproven. Two-picture animations split over two curtains and started from the Library, Favorites or Playlists are uploaded in step, so both curtains change pictures together (see STUDIO_GUIDE.md). Native font uploads, extra device storage, true firmware pause and scene loops remain unavailable. Native schedules use a fixed offset and need review after timezone/DST changes. These limits do not affect the ordinary string-light controls.
 
 For troubleshooting, close the phone app if it holds the Bluetooth connection and use the debug logging configuration below. If Studio is missing, check that HA loaded the integration and that the account is an administrator. For rollback, restore the backed-up integration folder and restart HA without deleting configured devices.
 

@@ -4,7 +4,7 @@
 
 ## Unreleased
 
-- Upload two-picture animations split over several curtains in step: every curtain gets the same clock (`05`), the official app's single-curtain group place (`20`) and each upload/playback packet at the same moments, then restarts on picture 1 together, so curtains no longer change pictures out of phase. Falls back to the previous one-after-the-other upload, with no in-step write sent, when the curtains exceed the shared BLE connection slots or one fails its DIY preflight.
+- Upload two-picture animations split over several curtains and started from the Library, Favorites or Playlists in step: every curtain gets the same clock (`05`), the official app's single-curtain group place (`20`) and each upload/playback packet at the same moments, then restarts on picture 1 together, so curtains no longer change pictures out of phase. Falls back to the previous one-after-the-other upload, with no in-step write sent, when the curtains exceed the shared BLE connection slots or one fails its DIY preflight.
 
 ## 2.1.0
 
