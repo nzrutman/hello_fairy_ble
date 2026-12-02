@@ -22,7 +22,9 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .api import InStepUploadUnavailable
 from .const import DOMAIN
+from .coordinator import async_set_two_picture_animations_in_step
 from .diy_controls import build_playback_commands
 from .orientation import transform_frame, validate_orientation
 from .pixel_protocol import split_virtual_frame, validate_color_byte
@@ -643,19 +645,32 @@ class StudioLibrary:
             hold_remaining_seconds=0,
         )
         frames = [split_virtual_frame(f, len(coordinators)) for f in design["frames"]]
-        for i, coordinator in enumerate(coordinators):
+        settings = design["settings"]
+        playback = (design["kind"], settings["movement"], settings["speed"], settings["brightness"])
+        outgoings = [
+            [
+                transform_frame(f[i], self.data["orientations"].get(c.device_address.upper()))
+                for f in frames
+            ]
+            for i, c in enumerate(coordinators)
+        ]
+        if design["kind"] == "animation" and len(coordinators) > 1 and not self._stop.is_set():
+            # Curtains uploaded one after the other animate out of phase.
+            try:
+                await async_set_two_picture_animations_in_step(coordinators, outgoings, playback)
+            except InStepUploadUnavailable as err:
+                _LOGGER.debug("Studio: uploading curtains one after the other: %s", err)
+            else:
+                self.status["completed_curtains"] = len(coordinators)
+                return
+        for i, (coordinator, outgoing) in enumerate(zip(coordinators, outgoings, strict=True)):
             if self._stop.is_set():
                 return
-            orientation = self.data["orientations"].get(coordinator.device_address.upper())
-            outgoing = [transform_frame(f[i], orientation) for f in frames]
             if design["kind"] == "animation":
                 await coordinator.set_two_picture_animation(outgoing)
             else:
                 await coordinator.set_frame(outgoing[0])
-            settings = design["settings"]
-            await coordinator.set_diy_playback(
-                design["kind"], settings["movement"], settings["speed"], settings["brightness"]
-            )
+            await coordinator.set_diy_playback(*playback)
             self.status["completed_curtains"] = i + 1
 
     async def _run(self, steps, coordinators, playlist):

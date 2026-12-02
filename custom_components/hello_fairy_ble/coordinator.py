@@ -15,7 +15,11 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util.hass_dict import HassKey
 
-from .api import HelloFairyAPI, HelloFairyConnectionPool
+from .api import (
+    HelloFairyAPI,
+    HelloFairyConnectionPool,
+    set_two_picture_animations_in_step,
+)
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -204,3 +208,14 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         finally:
             if self._api._connection_pool is not None:
                 self._api._connection_pool.unregister(self._api)
+
+
+async def async_set_two_picture_animations_in_step(
+    coordinators: Sequence[HelloFairyCoordinator],
+    frames: Sequence[Sequence[Sequence[int]]],
+    playback: tuple[str, str, int, int],
+) -> None:
+    """Upload one two-picture animation split over several curtains, keeping them in step."""
+    await set_two_picture_animations_in_step(
+        [coordinator._api for coordinator in coordinators], frames, playback
+    )
