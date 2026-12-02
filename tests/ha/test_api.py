@@ -924,3 +924,30 @@ async def test_in_step_link_loss_is_not_replayed():
     for api in (a, b):
         assert api._verified_diy_client is None
         assert api.studio_snapshot["last_upload"] is None
+
+
+async def test_in_step_refuses_the_same_curtain_twice():
+    a, client_a = _verified_curtain("AA:BB:CC:DD:EE:01")
+    with pytest.raises(InStepUploadUnavailable, match="more than once"):
+        async with asyncio.timeout(1):
+            await set_two_picture_animations_in_step([a, a], IN_STEP_FRAMES, IN_STEP_PLAYBACK)
+    client_a.write_gatt_char.assert_not_awaited()
+
+
+async def test_in_step_takes_curtain_locks_in_one_order():
+    a, _ = _verified_curtain("AA:BB:CC:DD:EE:01")
+    b, _ = _verified_curtain("AA:BB:CC:DD:EE:02")
+    taken = []
+    for name, api in (("a", a), ("b", b)):
+
+        async def acquire(acquire=api._command_lock.acquire, name=name):
+            taken.append(name)
+            return await acquire()
+
+        api._command_lock.acquire = acquire
+    with patch("custom_components.hello_fairy_ble.api.asyncio.sleep", AsyncMock()):
+        await set_two_picture_animations_in_step([b, a], IN_STEP_FRAMES, IN_STEP_PLAYBACK)
+    # Locks follow the addresses; pictures still follow the layout order.
+    assert taken[:2] == ["a", "b"]
+    assert b.studio_snapshot["last_upload"]["frames"] == IN_STEP_FRAMES[0]
+    assert a.studio_snapshot["last_upload"]["frames"] == IN_STEP_FRAMES[1]

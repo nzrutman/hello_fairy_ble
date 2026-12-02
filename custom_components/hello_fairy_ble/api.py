@@ -1329,7 +1329,9 @@ async def _write_in_step(
                 for index, api in enumerate(apis):
                     group.create_task(follow(api, [steps[index] for steps in chunk], start))
         except BaseExceptionGroup as err:
-            raise err.exceptions[0] from None
+            # Prefer the transport error over a sibling task's cancellation.
+            errors = [e for e in err.exceptions if not isinstance(e, asyncio.CancelledError)]
+            raise (errors or err.exceptions)[0] from None
         await asyncio.sleep(chunk[-1][0][2])
 
 
@@ -1354,6 +1356,8 @@ async def set_two_picture_animations_in_step(
     """
     if len(apis) < 2 or len(apis) != len(frames):
         raise InStepUploadUnavailable("in-step upload needs one picture pair per curtain (2+)")
+    if len({id(api) for api in apis}) != len(apis):
+        raise InStepUploadUnavailable("the same curtain is listed more than once")
     pool = apis[0]._connection_pool
     if pool is not None and len(apis) > pool.max_connections:
         raise InStepUploadUnavailable(
@@ -1368,7 +1372,8 @@ async def set_two_picture_animations_in_step(
     sequences = [_in_step_sequence(pair, playback) for pair in frames]  # Validate first.
     addresses = [api.address for api in apis]
     async with contextlib.AsyncExitStack() as stack:
-        for api in apis:
+        # Same lock order for every caller, so concurrent uploads cannot deadlock.
+        for api in sorted(apis, key=lambda a: (a.address or "", id(a))):
             await stack.enter_async_context(api._command_lock)
         results = await asyncio.gather(
             *(api._prepare_diy_locked() for api in apis), return_exceptions=True
