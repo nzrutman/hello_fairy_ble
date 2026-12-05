@@ -1,25 +1,18 @@
-# Release 2.1.1: Preset speed control entity (#12) & idle BLE disconnect option (#8)
+# Release 2.1.1: Speed control (#12), idle BLE disconnect (#8), in-step multi-curtain sync (#14) & nameless curtain discovery (#17)
 
-This release ports and fixes the universal preset **Speed** number entity from [PR #12](https://github.com/nzrutman/hello_fairy_ble/pull/12) by @jr4 on top of `v2.1.0` (`9a212b7`), while preserving the session-gated `native.py` `scene_speed` capability contract and keeping cached speed state synchronized between both paths. It also adds a per-device **Idle Bluetooth disconnect delay** option for strips that flicker while holding a persistent BLE link (#8).
+This release bundles all pending `2.1.1` updates on top of `v2.1.0` (`9a212b7`):
 
 ### Changes
 
-- **Universal Speed number entity (`0x0C`):** Add `CMD_SPEED = 0x0C` (`const.py`), `HelloFairyAPI.set_speed()` (`api.py`), `HelloFairyApiData.current_speed` / `HelloFairyCoordinator.set_speed()` (`coordinator.py`), and `HelloFairySpeedNumber` (`number.py`, 0–100 slider) with English, German, and Spanish translations.
-- **Fixes over PR #12:**
-  - Preserve speed `0` in `HelloFairySpeedNumber.native_value` (`is not None` check instead of falsy truthiness).
-  - Push coordinator state immediately in `set_speed()` (`expect_ack=False`, since `0x0C` does not emit a 4-byte ACK) and call `async_request_refresh()` after updating.
-  - Decode `0x0C` device notifications into `current_speed` and sync `current_speed` during `inspect_native()` / `set_native("scene_speed", ...)` without lowering `native.py`'s `scene_speed_supported` session capability gate.
-  - Use `mdi:speedometer`, gate availability on `device_discovered`, validate `0..100` bounds before stopping active Studio playlists.
-- **Configurable Idle BLE Disconnect (#8):**
-  - Add `HelloFairyOptionsFlow` (`idle_disconnect_seconds`, `0–600` seconds, default `0` to keep existing persistent-connection behavior) with English, German, and Spanish translations.
-  - Schedule idle `disconnect_if_idle()` cleanup in `HelloFairyAPI` after commands finish when `idle_disconnect_seconds > 0` (canceling on new commands, active DIY transfers, or explicit `disconnect()`), and expose `idle_disconnect_seconds` in `diagnostics.py` (`transport`).
-- **Tests & Documentation:** Add `0x0C` and idle-disconnect API, coordinator, entity, options-flow, diagnostics, and playlist-interlock regressions in `tests/ha/test_api.py`, `tests/ha/test_light_and_sync.py`, and `tests/ha/test_library.py`; bump versions to `2.1.1` across `manifest.json`, `__init__.py`, `api.py`, `studio.py`, frontend modules/header, `tests/browser/studio.cjs`, `CHANGELOG.md`, `README.md`, `STUDIO_GUIDE.md`, and `VALIDATION.md`.
+- **Universal Speed number entity (`0x0C`, PR #12 by @jr4):** Add `CMD_SPEED = 0x0C` (`const.py`), `HelloFairyAPI.set_speed()` (`api.py`), `HelloFairyApiData.current_speed` / `HelloFairyCoordinator.set_speed()` (`coordinator.py`), and `HelloFairySpeedNumber` (`number.py`, 0-100 slider) with English, German, and Spanish translations, while fixing speed `0` preservation, immediate state push (`expect_ack=False`), `0x0C` notification decoding, `native.py` `scene_speed` capability sync, `mdi:speedometer`, `device_discovered` availability, and `0..100` bounds validation before stopping active playlists.
+- **Configurable Idle BLE Disconnect (Issue #8):** Add `HelloFairyOptionsFlow` (`idle_disconnect_seconds`, `0-600` seconds, default `0` to preserve existing persistent-connection behavior) with English, German, and Spanish translations, schedule `disconnect_if_idle()` cleanup in `HelloFairyAPI` after commands finish when `idle_disconnect_seconds > 0` (canceling on new commands, active DIY transfers, or explicit `disconnect()`), and report `idle_disconnect_seconds` in `diagnostics.py`.
+- **In-step multi-curtain two-picture animations (PR #14 by @Blackdiamond5):** Add `set_two_picture_animations_in_step()` (`api.py`), `async_set_two_picture_animations_in_step()` (`coordinator.py`), and `StudioLibrary._upload()` integration (`library.py`) so two-picture animations split across curtains and started from Library, Favorites, or Playlists receive a shared clock (`0x05`), the `0x20` "alone" group-place packet, and lockstep upload/playback packets, with canonical lock ordering, duplicate-curtain rejection, preflight/slot-limit fallback to sequential upload before any write, and no replay after link loss.
+- **Nameless curtain discovery in Add Integration (PR #17 by @dpetzel):** Allow adding Hello Fairy curtains that advertise no Bluetooth name from **Add Integration** by matching the MAC-embedded `49535343-<mac>-9fafd205e455` service UUID (with `name=None` safety guard and rejection of unrelated `49535343-` devices) and titling them `Hello Fairy-XXXX` from the last four characters of their address.
+- **Tests, Docs & Version Bump:** Include full unit/integration regressions across `tests/ha/test_api.py`, `tests/ha/test_config_flow.py`, `tests/ha/test_light_and_sync.py`, and `tests/ha/test_library.py`; bump versions to `2.1.1` across `manifest.json`, `__init__.py`, `api.py`, `studio.py`, frontend modules/header, `tests/browser/studio.cjs`, `CHANGELOG.md`, `README.md`, `STUDIO_GUIDE.md`, `PROTOCOL.md`, `NATIVE_EVIDENCE.md`, and `VALIDATION.md`.
 
 ### Validation
 
-- 311 tests passed on Home Assistant **2026.9.3** (`hello-fairy-ha-tests:2026.9.3`, Python 3.14, offline container).
-- 311 tests passed on Home Assistant **2026.10.1** (`hello-fairy-ha-tests:2026.10.1`, Python 3.14, offline container).
-- Official `hassfest` passed (`1` integration, `0` invalid integrations).
-- Ruff 0.15.14 lint (`ruff check --no-cache .`) and format (`ruff format --check --no-cache .`) passed.
-- Prettier 3.6.2 check (`npx prettier --end-of-line auto --check ...`) passed.
-- 98 offline browser/helper checks passed (`npm run test:browser`).
+- Ruff 0.15.14 lint (`ruff check --no-cache .`) and format (`ruff format --check --no-cache .`) pass locally.
+- Prettier 3.6.2 check (`npx prettier --end-of-line auto --check ...`) passes locally.
+- 98 offline browser/helper checks pass locally (`npm run test:browser`).
+- GitHub Actions CI (`home-assistant` on `0.13.366` and `0.13.372`, `browser`, and `hassfest`) runs on this PR.

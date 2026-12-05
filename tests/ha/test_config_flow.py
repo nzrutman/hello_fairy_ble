@@ -17,6 +17,16 @@ UNNAMED = SimpleNamespace(
     address="41:42:00:01:13:22",
     service_uuids=["49535343-4142-0001-1322-9fafd205e455"],
 )
+UNNAMED_NO_NAME = SimpleNamespace(
+    name=None,
+    address="41:42:00:01:13:23",
+    service_uuids=["49535343-4142-0001-1323-9fafd205e455"],
+)
+UNRELATED_ISSC = SimpleNamespace(
+    name="UART-Device",
+    address="AA:11:22:33:44:55",
+    service_uuids=["49535343-fe7d-4ae5-8fa9-9fafd205e455"],
+)
 OTHER = SimpleNamespace(
     name="SCHLAGE0002730E",
     address="6C:A0:42:58:57:59",
@@ -36,13 +46,16 @@ async def _start_user_flow(hass, devices):
 
 
 async def test_user_flow_lists_named_and_unnamed_devices(hass):
-    _, result = await _start_user_flow(hass, [NAMED, UNNAMED, OTHER])
+    _, result = await _start_user_flow(
+        hass, [NAMED, UNNAMED, UNNAMED_NO_NAME, UNRELATED_ISSC, OTHER]
+    )
 
     assert result["type"] is FlowResultType.FORM
     options = result["data_schema"].schema["address"].container
     assert options == {
         NAMED.address: "Hello Fairy-1A2B",
         UNNAMED.address: "Hello Fairy-1322",
+        UNNAMED_NO_NAME.address: "Hello Fairy-1323",
     }
 
 
@@ -60,7 +73,7 @@ async def test_user_flow_creates_entry_for_unnamed_device(hass):
 
 
 async def test_user_flow_aborts_without_hello_fairy_devices(hass):
-    _, result = await _start_user_flow(hass, [OTHER])
+    _, result = await _start_user_flow(hass, [OTHER, UNRELATED_ISSC])
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "no_devices_found"

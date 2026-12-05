@@ -17,6 +17,7 @@ from .const import (
     DEFAULT_IDLE_DISCONNECT_SECONDS,
     DISCOVERY_NAMES,
     DISCOVERY_SERVICE_UUID_PREFIX,
+    DISCOVERY_SERVICE_UUID_SUFFIX,
     DOMAIN,
     MAX_IDLE_DISCONNECT_SECONDS,
 )
@@ -24,18 +25,24 @@ from .const import (
 
 def _is_hello_fairy(discovery_info: BluetoothServiceInfoBleak) -> bool:
     """Return True if the advertisement looks like a Hello Fairy device."""
-    if discovery_info.name.startswith(DISCOVERY_NAMES):
+    if (discovery_info.name or "").startswith(DISCOVERY_NAMES):
         return True
-    return any(
-        uuid.lower().startswith(DISCOVERY_SERVICE_UUID_PREFIX)
-        for uuid in discovery_info.service_uuids
+    mac = discovery_info.address.replace(":", "").lower()
+    if len(mac) != 12:
+        return False
+    expected_uuid = (
+        f"{DISCOVERY_SERVICE_UUID_PREFIX}"
+        f"{mac[:4]}-{mac[4:8]}-{mac[8:12]}"
+        f"{DISCOVERY_SERVICE_UUID_SUFFIX}"
     )
+    return any(uuid.lower() == expected_uuid for uuid in discovery_info.service_uuids)
 
 
 def _device_name(discovery_info: BluetoothServiceInfoBleak) -> str:
     """Return the advertised name, or a Hello Fairy name for unnamed devices."""
-    if discovery_info.name.startswith(DISCOVERY_NAMES):
-        return discovery_info.name
+    name = discovery_info.name or ""
+    if name.startswith(DISCOVERY_NAMES):
+        return name
     return f"Hello Fairy-{discovery_info.address.replace(':', '')[-4:].upper()}"
 
 

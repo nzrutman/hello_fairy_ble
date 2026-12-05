@@ -16,7 +16,7 @@ This custom integration allows you to control Hello Fairy Bluetooth LED string l
 
 This integration works with Hello Fairy Bluetooth LED string lights that advertise with the name pattern `Hello Fairy-*`.  These used to be sold directly under the "Hello Fairy" brand; now I seem to find them under different names such as "Minetom". I'm not sure if the bluetooth identifier has changed as well, but hopefully these will be autodetected as well. If your Bluetooth string lights are controlled via the Hello Fairy app, they will likely work with this integration.
 
-Some curtain lights advertise no Bluetooth name at all, only a service UUID starting with `49535343-`. These are not discovered automatically, but can be added with **Add Integration**, where they are listed as `Hello Fairy-XXXX` (the last four characters of the Bluetooth address).
+Some curtain lights advertise no Bluetooth name at all, only a MAC-embedded service UUID matching `49535343-<mac>-9fafd205e455`. These are not discovered automatically, but can be added with **Add Integration**, where they are listed as `Hello Fairy-XXXX` (the last four characters of the Bluetooth address).
 
 ## Requirements
 
