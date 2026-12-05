@@ -11,7 +11,24 @@ from homeassistant.config_entries import ConfigFlow
 from homeassistant.const import CONF_ADDRESS, CONF_NAME
 from homeassistant.data_entry_flow import FlowResult
 
-from .const import DISCOVERY_NAMES, DOMAIN
+from .const import DISCOVERY_NAMES, DISCOVERY_SERVICE_UUID_PREFIX, DOMAIN
+
+
+def _is_hello_fairy(discovery_info: BluetoothServiceInfoBleak) -> bool:
+    """Return True if the advertisement looks like a Hello Fairy device."""
+    if discovery_info.name.startswith(DISCOVERY_NAMES):
+        return True
+    return any(
+        uuid.lower().startswith(DISCOVERY_SERVICE_UUID_PREFIX)
+        for uuid in discovery_info.service_uuids
+    )
+
+
+def _device_name(discovery_info: BluetoothServiceInfoBleak) -> str:
+    """Return the advertised name, or a Hello Fairy name for unnamed devices."""
+    if discovery_info.name.startswith(DISCOVERY_NAMES):
+        return discovery_info.name
+    return f"Hello Fairy-{discovery_info.address.replace(':', '')[-4:].upper()}"
 
 
 class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -44,7 +61,7 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
             address = discovery_info.address
             if address in current_addresses or address in self._discovered_devices:
                 continue
-            if not any(discovery_info.name.startswith(name) for name in DISCOVERY_NAMES):
+            if not _is_hello_fairy(discovery_info):
                 continue
             self._discovered_devices[address] = discovery_info
 
@@ -53,7 +70,7 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
 
         device_list = {}
         for address, discovery_info in self._discovered_devices.items():
-            device_list[address] = discovery_info.name
+            device_list[address] = _device_name(discovery_info)
 
         return self.async_show_form(
             step_id="user",
@@ -69,10 +86,10 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
 
         if user_input is not None:
             return self.async_create_entry(
-                title=discovery_info.name,
+                title=_device_name(discovery_info),
                 data={
                     CONF_ADDRESS: discovery_info.address.upper(),
-                    CONF_NAME: discovery_info.name,
+                    CONF_NAME: _device_name(discovery_info),
                 },
             )
 
@@ -80,7 +97,7 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="bluetooth_confirm",
             description_placeholders={
-                "name": discovery_info.name,
+                "name": _device_name(discovery_info),
                 "address": discovery_info.address,
             },
         )

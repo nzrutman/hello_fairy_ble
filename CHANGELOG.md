@@ -2,6 +2,10 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
+## Unreleased
+
+- Allow adding Hello Fairy curtains that advertise no Bluetooth name, only a `49535343-` service UUID, from **Add Integration**. They are named `Hello Fairy-XXXX` after the last four characters of their address.
+
 ## 2.1.0
 
 - Bump the integration, Studio header and browser module cache versions to 2.1.0.

@@ -16,6 +16,8 @@ This custom integration allows you to control Hello Fairy Bluetooth LED string l
 
 This integration works with Hello Fairy Bluetooth LED string lights that advertise with the name pattern `Hello Fairy-*`.  These used to be sold directly under the "Hello Fairy" brand; now I seem to find them under different names such as "Minetom". I'm not sure if the bluetooth identifier has changed as well, but hopefully these will be autodetected as well. If your Bluetooth string lights are controlled via the Hello Fairy app, they will likely work with this integration.
 
+Some curtain lights advertise no Bluetooth name at all, only a service UUID starting with `49535343-`. These are not discovered automatically, but can be added with **Add Integration**, where they are listed as `Hello Fairy-XXXX` (the last four characters of the Bluetooth address).
+
 ## Requirements
 
 Version 2.1 requires Home Assistant **2026.9.3 or newer**, for both string lights and curtains.
@@ -151,7 +153,7 @@ For troubleshooting, close the phone app if it holds the Bluetooth connection an
 1. Ensure the Hello Fairy lights are powered on and *not already connected to your phone app*
 2. Try power cycling the Hello Fairy lights
 3. Check that Bluetooth is enabled on your Home Assistant host or Bluetooth proxies
-4. Verify the device name starts with "Hello Fairy-" (in the logs)
+4. Verify the device name starts with "Hello Fairy-" (in the logs). If the device advertises no name, add it manually with **Add Integration**
 5. Try turning on logging and restarting Home Assistant:
 
 ```console
