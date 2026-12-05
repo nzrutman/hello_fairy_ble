@@ -20,7 +20,7 @@
     },
     "options": {
         "step": {
-            "init": {
+            "connection": {
                 "title": "Hello Fairy Geräteoptionen",
                 "description": "Legen Sie eine Inaktivitätsverzögerung für die Bluetooth-Trennung (in Sekunden) fest, um die BLE-Verbindung nach Befehlen zu schließen. 0 lässt die Verbindung dauerhaft geöffnet (Standard). Werte wie 3–10 Sekunden können LED-Streifen-Flackern durch dauerhafte BLE-Verbindungspakete beheben.",
                 "data": {
