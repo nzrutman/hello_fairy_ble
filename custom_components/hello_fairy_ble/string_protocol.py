@@ -38,6 +38,8 @@ DIY_SLOT = 0x01
 MAX_PIXELS_PER_PACKET = 79  # 242-byte GATT value, as the official app sends
 MIN_PIXELS_PER_PACKET = 20  # refuse tiny-packet uploads (unverified on strings)
 MAX_STRING_LEDS = 1024
+MAX_PATTERN_TEXT = 4096
+MAX_SAVED_PATTERNS = 100
 
 # Scene number the controller reports while a DIY picture is showing (fairyctl).
 STORED_PICTURE_SCENE = 201
@@ -201,12 +203,17 @@ def parse_tokens(
     for example `red*3, white, #00ff00*2, off`.
     """
     if isinstance(colors, str):
+        if len(colors) > MAX_PATTERN_TEXT:
+            raise ValueError(f"pattern text is limited to {MAX_PATTERN_TEXT} characters")
         items: list[object] = [part for part in colors.split(",") if part.strip()]
     else:
         items = list(colors)
     if not items:
         raise ValueError("a pattern needs at least one colour")
+    if len(items) > MAX_STRING_LEDS:
+        raise ValueError(f"a pattern is limited to {MAX_STRING_LEDS} colours")
     tokens: list[tuple[int, int]] = []
+    total = 0
     for item in items:
         count = 1
         if isinstance(item, str):
@@ -216,8 +223,9 @@ def parse_tokens(
             if match["count"] is not None:
                 count = int(match["count"])
             item = match["color"]
-        if not 1 <= count <= MAX_STRING_LEDS:
-            raise ValueError(f"LED count must be 1..{MAX_STRING_LEDS}")
+        total += count
+        if count < 1 or total > MAX_STRING_LEDS:
+            raise ValueError(f"a pattern is limited to {MAX_STRING_LEDS} LEDs in total")
         tokens.append((parse_color(item, name_to_rgb), count))
     return tokens
 

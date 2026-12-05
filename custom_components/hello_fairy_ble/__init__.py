@@ -18,13 +18,14 @@ from bleak import BleakError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 
 from .const import (
     CONF_IDLE_DISCONNECT_SECONDS,
     CONF_PATTERNS,
     DEFAULT_IDLE_DISCONNECT_SECONDS,
     DOMAIN,
+    EFFECT_PRESETS,
 )
 from .coordinator import HelloFairyCoordinator
 from .diy_controls import build_playback_commands
@@ -37,7 +38,7 @@ from .pixel_protocol import (
     split_virtual_frame,
     validate_color_byte,
 )
-from .string_protocol import FILL_MODES, MOTIONS, StringPattern
+from .string_protocol import FILL_MODES, MAX_SAVED_PATTERNS, MOTIONS, StringPattern
 from .studio import async_register_studio_panel, async_remove_studio_if_unused, async_setup_studio
 
 _LOGGER = logging.getLogger(__name__)
@@ -332,6 +333,17 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         elif "colors" in call.data:
             base = {"colors": call.data["colors"]}
             name = call.data.get("save_as")
+            if name is not None:
+                # Saving changes the config entry: same rights and checks as Configure.
+                if call.context.user_id is not None:
+                    user = await hass.auth.async_get_user(call.context.user_id)
+                    if user is None or not user.is_admin:
+                        raise Unauthorized(context=call.context)
+                if name in EFFECT_PRESETS:
+                    raise ValueError(f"{name!r} is a built-in effect name")
+                saved = coordinator.saved_patterns
+                if name not in saved and len(saved) >= MAX_SAVED_PATTERNS:
+                    raise ValueError(f"at most {MAX_SAVED_PATTERNS} patterns can be saved")
         else:
             raise ValueError("Give either colors or the name of a saved pattern")
         base.update(overrides)

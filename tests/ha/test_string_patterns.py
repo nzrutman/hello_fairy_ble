@@ -10,8 +10,9 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from bleak.backends.device import BLEDevice
+from homeassistant.core import Context
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components import hello_fairy_ble as integration
@@ -144,6 +145,10 @@ def test_render_repeat_and_stretch():
     assert len(render(parse_tokens(["red", [0, 0, 255]]), 50)) == 50
     with pytest.raises(ValueError):
         parse_tokens("")
+    with pytest.raises(ValueError, match="in total"):
+        parse_tokens("red*1000, blue*1000")
+    with pytest.raises(ValueError, match="characters"):
+        parse_tokens("red," * 2000)
 
 
 def test_profile_gate():
@@ -367,6 +372,26 @@ async def test_set_string_pattern_action_and_save_as(hass):
         )
         pattern = coordinator.set_string_pattern.await_args.args[0]
         assert (pattern.brightness, pattern.motion) == (30, "breathe")
+
+        with pytest.raises(ServiceValidationError, match="built-in effect"):
+            await hass.services.async_call(
+                DOMAIN,
+                "set_string_pattern",
+                {"address": ADDRESS, "colors": "red", "save_as": "Xmas"},
+                blocking=True,
+            )
+        await hass.auth.async_create_user("owner", group_ids=["system-admin"])
+        user = await hass.auth.async_create_user("viewer", group_ids=["system-users"])
+        assert not user.is_admin
+        with pytest.raises(Unauthorized):
+            await hass.services.async_call(
+                DOMAIN,
+                "set_string_pattern",
+                {"address": ADDRESS, "colors": "red", "save_as": "Mine"},
+                blocking=True,
+                context=Context(user_id=user.id),
+            )
+        assert "Mine" not in entry.options[CONF_PATTERNS]
 
         with pytest.raises(ServiceValidationError, match="No saved pattern"):
             await hass.services.async_call(
