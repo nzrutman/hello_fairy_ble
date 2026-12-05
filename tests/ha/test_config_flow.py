@@ -1,0 +1,66 @@
+"""Config flow device selection for named and unnamed Hello Fairy advertisements."""
+
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from homeassistant.data_entry_flow import FlowResultType
+
+from custom_components.hello_fairy_ble.config_flow import HelloFairyConfigFlow
+
+NAMED = SimpleNamespace(
+    name="Hello Fairy-1A2B",
+    address="AA:BB:CC:DD:1A:2B",
+    service_uuids=[],
+)
+UNNAMED = SimpleNamespace(
+    name="41:42:00:01:13:22",
+    address="41:42:00:01:13:22",
+    service_uuids=["49535343-4142-0001-1322-9fafd205e455"],
+)
+OTHER = SimpleNamespace(
+    name="SCHLAGE0002730E",
+    address="6C:A0:42:58:57:59",
+    service_uuids=["0000180f-0000-1000-8000-00805f9b34fb"],
+)
+
+
+async def _start_user_flow(hass, devices):
+    flow = HelloFairyConfigFlow()
+    flow.hass = hass
+    flow.context = {"source": "user"}
+    with patch(
+        "custom_components.hello_fairy_ble.config_flow.async_discovered_service_info",
+        return_value=devices,
+    ):
+        return flow, await flow.async_step_user()
+
+
+async def test_user_flow_lists_named_and_unnamed_devices(hass):
+    _, result = await _start_user_flow(hass, [NAMED, UNNAMED, OTHER])
+
+    assert result["type"] is FlowResultType.FORM
+    options = result["data_schema"].schema["address"].container
+    assert options == {
+        NAMED.address: "Hello Fairy-1A2B",
+        UNNAMED.address: "Hello Fairy-1322",
+    }
+
+
+async def test_user_flow_creates_entry_for_unnamed_device(hass):
+    flow, _ = await _start_user_flow(hass, [UNNAMED])
+
+    result = await flow.async_step_user({"address": UNNAMED.address})
+    assert result["step_id"] == "bluetooth_confirm"
+    assert result["description_placeholders"]["name"] == "Hello Fairy-1322"
+
+    result = await flow.async_step_bluetooth_confirm({})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Hello Fairy-1322"
+    assert result["data"] == {"address": UNNAMED.address, "name": "Hello Fairy-1322"}
+
+
+async def test_user_flow_aborts_without_hello_fairy_devices(hass):
+    _, result = await _start_user_flow(hass, [OTHER])
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "no_devices_found"

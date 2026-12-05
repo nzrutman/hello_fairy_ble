@@ -1,5 +1,7 @@
 DOMAIN = "hello_fairy_ble"
 DISCOVERY_NAMES = ("Hello Fairy-",)
+# Some curtains advertise no name, only a 49535343-xxxx service UUID that embeds their address
+DISCOVERY_SERVICE_UUID_PREFIX = "49535343-"
 
 # Hello Fairy BLE Service and Characteristic UUIDs from fairy.yaml
 SERVICE_UUID = "49535343-fe7d-4ae5-8fa9-9fafd205e455"

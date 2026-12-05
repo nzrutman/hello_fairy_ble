@@ -11,6 +11,7 @@
   - Use `mdi:speedometer`, gate availability on `device_discovered`, validate range before stopping active Studio playlists, add German and Spanish entity translations, and add unit/HA integration tests.
 - Add a per-device **Idle Bluetooth disconnect delay** option (`0-600` seconds, default `0` to stay connected) under **Configure** so LED strip controllers that flicker while holding an active BLE link (#8) can automatically close the connection after commands finish and free the BLE link for phone-app/remote use.
 - Upload two-picture animations split over several curtains and started from the Library, Favorites or Playlists in step (#14): every curtain gets the same clock (`05`), the official app's single-curtain group place (`20`) and each upload/playback packet at the same moments, then restarts on picture 1 together, so curtains no longer change pictures out of phase. Falls back to the previous one-after-the-other upload, with no in-step write sent, when the curtains exceed the shared BLE connection slots or one fails its DIY preflight.
+- Allow adding Hello Fairy curtains that advertise no Bluetooth name, only a `49535343-` service UUID, from **Add Integration** (#17). They are named `Hello Fairy-XXXX` after the last four characters of their address.
 
 ## 2.1.0
 
