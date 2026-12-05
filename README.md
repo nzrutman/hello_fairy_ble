@@ -100,6 +100,17 @@ shows a fully saturated hue, white or off; there is no per-LED brightness. **Rep
 along the string; **stretch** spreads them over the whole string once. **Motion** is still, scroll
 forward, scroll backward, blink or breathe.
 
+**String Studio** (sidebar, administrators only) is a visual editor for these patterns. It shows one bulb per
+LED, wrapped onto several rows on narrow screens. Click a bulb or drag across several to paint them; **Select**
+marks a run of LEDs for **Repeat selection**, and **Pick colour** copies a bulb's colour. Other tools: fill,
+mirror (first half reflected onto the second), flip, shift left/right (wrapping), undo and redo. The colour
+picker offers only what the lights can show: a fully saturated hue, white or off. Choose a motion, speed and
+brightness, watch the animated preview (approximate), then **Send to lights** (this calls
+`set_string_pattern`). **Save as new** / **Update** / **Delete** edit the same named patterns as Configure,
+and any saved pattern can be loaded back into the editor. Patterns saved from the studio store every LED
+exactly (`h0*5, white*5, ...`, fill repeat). The studio uses the LED count the light reports; if HA hasn't
+talked to the light yet, set it by hand or press **Read from light**. Up to 500 LEDs.
+
 **Action `hello_fairy_ble.set_string_pattern`** uploads a pattern directly, by `colors` or by the name of a
 saved `pattern` (other fields override it). `save_as` also saves it under that name, which is a quick way to
 design patterns from Developer tools:

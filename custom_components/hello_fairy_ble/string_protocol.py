@@ -248,6 +248,37 @@ def render(tokens: Sequence[tuple[int, int]], led_count: int, fill: str = "repea
     return [unit[i * len(unit) // led_count] for i in range(led_count)]
 
 
+def pixel_token(value: int) -> str:
+    """One pixel byte as pattern text: hNNN (hue degrees), white or off."""
+    value = validate_pixel(value)
+    if value == PIXEL_OFF:
+        return "off"
+    if value == PIXEL_WHITE:
+        return "white"
+    return f"h{value * 2}"
+
+
+def pixels_to_colors_text(pixels: Sequence[int]) -> str:
+    """Exact pixel bytes -> compact pattern text with *N runs; parse_tokens reverses it."""
+    if not pixels:
+        raise ValueError("a pattern needs at least one pixel")
+    if len(pixels) > MAX_STRING_LEDS:
+        raise ValueError(f"a pattern is limited to {MAX_STRING_LEDS} LEDs")
+    runs: list[list[int]] = []
+    for value in pixels:
+        validate_pixel(value)
+        if runs and runs[-1][0] == value:
+            runs[-1][1] += 1
+        else:
+            runs.append([value, 1])
+    text = ", ".join(
+        pixel_token(value) + (f"*{count}" if count > 1 else "") for value, count in runs
+    )
+    if len(text) > MAX_PATTERN_TEXT:
+        raise ValueError(f"pattern text is limited to {MAX_PATTERN_TEXT} characters")
+    return text
+
+
 @dataclass(frozen=True)
 class StringPattern:
     """A pattern as the user wrote it; rendered against the light's reported LED count."""
