@@ -1,4 +1,4 @@
-"""String Studio: pixel text round trip, websocket commands, panel registration."""
+"""Hello Fairy Studio string editor: pixel text round trip, websocket commands, the panel."""
 
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -20,7 +20,6 @@ from custom_components.hello_fairy_ble.string_protocol import (
 )
 from custom_components.hello_fairy_ble.string_studio import (
     MAX_EDITOR_LEDS,
-    STRING_PANEL_PATH,
     pattern_from_editor,
     render_saved_patterns,
 )
@@ -132,6 +131,7 @@ async def _setup(hass, *, info=M4_INFO, options=None):
         device_address=ADDRESS,
         device_name="Hello Fairy-EEFF",
         studio_snapshot={"device_info": info},
+        device_discovered=True,
         data=SimpleNamespace(current_pattern="Red/Green"),
     )
     entry.runtime_data = RuntimeData(coordinator, Mock())
@@ -143,30 +143,38 @@ async def _ws(client, **msg):
     return await client.receive_json()
 
 
-async def test_devices_lists_string_lights_and_patterns(hass, hass_ws_client):
+async def test_studio_devices_report_kind_led_count_and_showing_pattern(hass, hass_ws_client):
     await _setup(hass, options={CONF_PATTERNS: {"Red/Green": {"colors": "red, green"}}})
     client = await hass_ws_client(hass)
-    result = await _ws(client, type="hello_fairy_ble/strings/devices")
+    result = await _ws(client, type="hello_fairy_ble/studio/devices")
     assert result["success"] is True
-    light = result["result"]["lights"][0]
+    light = result["result"]["curtains"][0]
     assert light["address"] == ADDRESS
-    assert light["profile"] == "string"
+    assert light["kind"] == "string"
     assert light["led_count"] == 50
-    assert light["patterns"] == ["Red/Green"]
     assert light["current_pattern"] == "Red/Green"
-    assert result["result"]["motions"] == ["still", "forward", "backward", "blink", "breathe"]
 
 
 @pytest.mark.parametrize(
-    ("info", "profile"),
-    [(None, "unknown"), ({**M4_INFO, "rows": 20, "led_count": 400}, "other")],
+    ("info", "kind"),
+    [(None, "unknown"), ({**M4_INFO, "rows": 20, "columns": 20, "led_count": 400}, "curtain")],
 )
-async def test_devices_without_string_profile_has_no_led_count(hass, hass_ws_client, info, profile):
+async def test_studio_devices_without_string_profile_use_the_curtain_editor(
+    hass, hass_ws_client, info, kind
+):
     await _setup(hass, info=info)
     client = await hass_ws_client(hass)
-    light = (await _ws(client, type="hello_fairy_ble/strings/devices"))["result"]["lights"][0]
-    assert light["profile"] == profile
-    assert light["led_count"] is None
+    device = (await _ws(client, type="hello_fairy_ble/studio/devices"))["result"]["curtains"][0]
+    assert device["kind"] == kind
+    assert device["led_count"] is None
+
+
+async def test_separate_string_devices_command_is_gone(hass, hass_ws_client):
+    await _setup(hass)
+    client = await hass_ws_client(hass)
+    result = await _ws(client, type="hello_fairy_ble/strings/devices")
+    assert result["success"] is False
+    assert result["error"]["code"] == "unknown_command"
 
 
 async def test_patterns_render_for_editor(hass, hass_ws_client):
@@ -284,7 +292,7 @@ async def test_save_caps_number_of_patterns(hass, hass_ws_client):
 @pytest.mark.parametrize(
     "msg",
     [
-        {"type": "hello_fairy_ble/strings/devices"},
+        {"type": "hello_fairy_ble/studio/devices"},
         {"type": "hello_fairy_ble/strings/patterns", "address": ADDRESS, "led_count": 50},
         {
             "type": "hello_fairy_ble/strings/save_pattern",
@@ -307,17 +315,25 @@ async def test_non_admin_is_refused(hass, hass_ws_client, hass_read_only_access_
     assert entry.options[CONF_PATTERNS] == {"x": {"colors": "red"}}
 
 
-async def test_string_panel_registered_admin_only_and_removed(hass):
+async def test_one_studio_panel_with_hidden_strings_alias(hass):
     assert await async_setup_component(hass, "http", {})
     assert await async_setup_component(hass, "frontend", {})
     await studio.async_setup_studio(hass)
     await studio.async_register_studio_panel(hass)
+    await studio.async_register_studio_panel(hass)  # idempotent
     panels = hass.data[frontend.DATA_PANELS]
-    panel = panels[STRING_PANEL_PATH]
-    assert panel.require_admin is True
-    assert panel.sidebar_title == "String Studio"
-    assert panel.config["_panel_custom"]["module_url"].endswith(
-        f"/string-studio.js?v={studio.VERSION}"
-    )
+    ours = {path: p for path, p in panels.items() if path.startswith("hello-fairy")}
+    assert set(ours) == {studio.PANEL_PATH, studio.STRINGS_ALIAS_PATH}
+    main = ours[studio.PANEL_PATH]
+    alias = ours[studio.STRINGS_ALIAS_PATH]
+    # One sidebar entry; the old String Studio URL opens the same panel, unlisted.
+    assert main.sidebar_title == "Hello Fairy Studio"
+    assert alias.sidebar_title is None
+    for panel in (main, alias):
+        assert panel.require_admin is True
+        assert panel.config["_panel_custom"]["name"] == studio.PANEL_COMPONENT
+        assert panel.config["_panel_custom"]["module_url"].endswith(f"/panel.js?v={studio.VERSION}")
+    assert alias.config["initial_kind"] == "string"
+    assert "initial_kind" not in main.config
     studio.async_remove_studio_if_unused(hass)
-    assert STRING_PANEL_PATH not in hass.data[frontend.DATA_PANELS]
+    assert not any(path.startswith("hello-fairy") for path in hass.data[frontend.DATA_PANELS])

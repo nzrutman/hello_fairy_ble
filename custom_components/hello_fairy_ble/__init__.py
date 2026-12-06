@@ -38,7 +38,13 @@ from .pixel_protocol import (
     split_virtual_frame,
     validate_color_byte,
 )
-from .string_protocol import FILL_MODES, MAX_SAVED_PATTERNS, MOTIONS, StringPattern
+from .string_protocol import (
+    FILL_MODES,
+    MAX_NAME_LENGTH,
+    MAX_SAVED_PATTERNS,
+    MOTIONS,
+    StringPattern,
+)
 from .studio import async_register_studio_panel, async_remove_studio_if_unused, async_setup_studio
 
 _LOGGER = logging.getLogger(__name__)
@@ -112,7 +118,13 @@ SET_STRING_PATTERN_SCHEMA = vol.Schema(
         vol.Optional("motion"): vol.In(list(MOTIONS)),
         vol.Optional("speed"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
         vol.Optional("brightness"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
-        vol.Optional("save_as"): vol.All(cv.string, vol.Length(min=1, max=64)),
+        # Stripped like Configure and the Studio, so " Xmas " can't dodge the built-in check.
+        vol.Optional("save_as"): vol.All(
+            cv.string,
+            str.strip,
+            vol.Length(min=1, msg="save_as needs a name"),
+            vol.Length(max=MAX_NAME_LENGTH),
+        ),
     }
 )
 

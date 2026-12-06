@@ -33,7 +33,13 @@ from .const import (
     EFFECT_PRESETS,
     MAX_IDLE_DISCONNECT_SECONDS,
 )
-from .string_protocol import FILL_MODES, MOTIONS, StringPattern
+from .string_protocol import (
+    FILL_MODES,
+    MAX_NAME_LENGTH,
+    MAX_SAVED_PATTERNS,
+    MOTIONS,
+    StringPattern,
+)
 
 CONF_PATTERN_NAME = "name"
 CONF_COLORS = "colors"
@@ -243,7 +249,11 @@ class HelloFairyOptionsFlow(OptionsFlow):
 
     async def async_step_pattern(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         errors: dict[str, str] = {}
-        placeholders = {"error": ""}
+        placeholders = {
+            "error": "",
+            "max_length": str(MAX_NAME_LENGTH),
+            "max_patterns": str(MAX_SAVED_PATTERNS),
+        }
         patterns = self._patterns
         if user_input is not None:
             name = user_input[CONF_PATTERN_NAME].strip()
@@ -256,10 +266,14 @@ class HelloFairyOptionsFlow(OptionsFlow):
             )
             if not name:
                 errors[CONF_PATTERN_NAME] = "name_required"
+            elif len(name) > MAX_NAME_LENGTH:
+                errors[CONF_PATTERN_NAME] = "name_too_long"
             elif name in EFFECT_PRESETS:
                 errors[CONF_PATTERN_NAME] = "name_is_builtin"
             elif name in patterns and name != self._editing:
                 errors[CONF_PATTERN_NAME] = "name_exists"
+            if self._editing is None and len(patterns) >= MAX_SAVED_PATTERNS:
+                errors["base"] = "too_many_patterns"
             try:
                 pattern.validate()
             except ValueError as err:

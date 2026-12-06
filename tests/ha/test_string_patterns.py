@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
+import voluptuous as vol
 from bleak.backends.device import BLEDevice
 from homeassistant.core import Context
 from homeassistant.data_entry_flow import FlowResultType
@@ -16,11 +17,13 @@ from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components import hello_fairy_ble as integration
-from custom_components.hello_fairy_ble.const import CONF_PATTERNS, DOMAIN
+from custom_components.hello_fairy_ble.const import CONF_PATTERNS, DOMAIN, EFFECT_PRESETS
 from custom_components.hello_fairy_ble.coordinator import HelloFairyApiData
 from custom_components.hello_fairy_ble.light import HelloFairyLight
 from custom_components.hello_fairy_ble.pixel_protocol import build_packet
 from custom_components.hello_fairy_ble.string_protocol import (
+    MAX_NAME_LENGTH,
+    MAX_SAVED_PATTERNS,
     MOTIONS,
     StringPattern,
     build_d0,
@@ -309,6 +312,53 @@ async def test_speed_entity_change_is_kept_by_brightness_reupload(no_sleep):
     assert api.current_speed == 80
 
 
+async def test_color_and_effect_clear_the_pattern_name(no_sleep):
+    api, _written = _make_api()
+    api.state = True
+    await api.set_string_pattern(StringPattern(colors="red"), name="Deck")
+    await api.set_color_hsv(120, 100, 50)
+    assert api.current_pattern is None
+    assert not api._ha_owns_string_pattern
+
+    await api.set_string_pattern(StringPattern(colors="red"), name="Deck")
+    await api.set_preset(5)
+    assert api.current_pattern is None
+
+    await api.set_string_pattern(StringPattern(colors="red"), name="Deck")
+    await api.set_effect(next(iter(EFFECT_PRESETS)))
+    assert api.current_pattern is None
+    assert not api._ha_owns_string_pattern
+
+
+async def test_curtain_picture_dims_with_the_preset_command(no_sleep):
+    from .conftest import INFO_PACKET
+
+    # A curtain showing a Studio picture also reports scene 201; it is not a string
+    # light, so brightness keeps the curtain's existing preset path.
+    api, written = _make_api(info_packet=INFO_PACKET)
+    api.state = True
+    await api._handle_notification(None, bytearray(SCENE_201_STATUS))
+    await api.set_brightness(40)
+    assert written[-1][1] == 0x03
+    assert not any(p[1] == 0xD0 for p in written)
+
+
+async def test_released_unnamed_pattern_is_not_reuploaded(no_sleep):
+    api, written = _make_api()
+    api.state = True
+    await api.set_string_pattern(StringPattern(colors="red"))
+    assert api.current_pattern is None
+    assert api._ha_owns_string_pattern
+    # The app takes over: a built-in scene, then its own DIY picture (scene 201).
+    await api._handle_notification(None, bytearray(_status(5)))
+    await api._handle_notification(None, bytearray(SCENE_201_STATUS))
+    assert not api._ha_owns_string_pattern
+    written.clear()
+    with pytest.raises(RuntimeError, match="Hello Fairy app"):
+        await api.set_brightness(40)
+    assert written == []
+
+
 # ---------------------------------------------------------------------------
 # Light entity and actions
 # ---------------------------------------------------------------------------
@@ -351,6 +401,15 @@ async def test_light_effect_uploads_saved_pattern(hass):
 
     await light.async_turn_on(effect="Xmas")
     coordinator.set_effect.assert_awaited_once()
+
+
+def test_light_effect_only_names_presets_in_preset_mode(hass):
+    coordinator = _light_coordinator(hass, {"Deck": {"colors": "red"}}, current_pattern="Deck")
+    light = HelloFairyLight(coordinator)
+    assert light.effect == "Deck"
+    coordinator.data.mode = 1
+    coordinator.data.current_pattern = "Deck"  # stale name must not show in colour mode
+    assert light.effect is None
 
 
 async def test_set_string_pattern_action_and_save_as(hass):
@@ -403,6 +462,30 @@ async def test_set_string_pattern_action_and_save_as(hass):
                 {"address": ADDRESS, "colors": "red", "save_as": "Xmas"},
                 blocking=True,
             )
+
+        with pytest.raises(ServiceValidationError, match="built-in effect"):
+            await hass.services.async_call(
+                DOMAIN,
+                "set_string_pattern",
+                {"address": ADDRESS, "colors": "red", "save_as": " Xmas "},
+                blocking=True,
+            )
+        with pytest.raises(vol.Invalid):
+            await hass.services.async_call(
+                DOMAIN,
+                "set_string_pattern",
+                {"address": ADDRESS, "colors": "red", "save_as": "   "},
+                blocking=True,
+            )
+        await hass.services.async_call(
+            DOMAIN,
+            "set_string_pattern",
+            {"address": ADDRESS, "colors": "red", "save_as": "  Padded  "},
+            blocking=True,
+        )
+        assert "Padded" in entry.options[CONF_PATTERNS]
+        assert "  Padded  " not in entry.options[CONF_PATTERNS]
+        assert "   " not in entry.options[CONF_PATTERNS]
         await hass.auth.async_create_user("owner", group_ids=["system-admin"])
         user = await hass.auth.async_create_user("viewer", group_ids=["system-users"])
         assert not user.is_admin
@@ -496,3 +579,41 @@ async def test_options_flow_add_edit_delete(hass):
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_PATTERNS] == {}
+
+
+async def test_options_flow_enforces_name_length_and_pattern_limit(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"address": ADDRESS, "name": "Deck"},
+        options={
+            CONF_PATTERNS: {
+                f"P{i}": {k: v for k, v in PATTERN_INPUT.items() if k != "name"}
+                for i in range(MAX_SAVED_PATTERNS - 1)
+            }
+        },
+    )
+    entry.add_to_hass(hass)
+
+    result = await _open(hass, entry, "add_pattern")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**PATTERN_INPUT, "name": "x" * (MAX_NAME_LENGTH + 1)}
+    )
+    assert result["errors"] == {"name": "name_too_long"}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], PATTERN_INPUT)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert len(entry.options[CONF_PATTERNS]) == MAX_SAVED_PATTERNS
+
+    result = await _open(hass, entry, "add_pattern")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**PATTERN_INPUT, "name": "One more"}
+    )
+    assert result["errors"] == {"base": "too_many_patterns"}
+
+    # Editing an existing pattern at the limit still works.
+    result = await _open(hass, entry, "edit_pattern")
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"name": "Deck"})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**PATTERN_INPUT, "motion": "still"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_PATTERNS]["Deck"]["motion"] == "still"

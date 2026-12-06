@@ -1,4 +1,7 @@
-"""Integration-owned Curtain Studio panel and device discovery.
+"""Integration-owned Hello Fairy Studio panel and device discovery.
+
+One admin sidebar panel edits every device type: the device picker chooses the
+curtain editor or the string-light editor.
 
 Generated with aurora@aurora-smart-home (ha-integration-dev skill)
 https://github.com/tonylofgren/aurora-smart-home
@@ -19,14 +22,14 @@ from homeassistant.helpers import device_registry as dr
 from .const import DOMAIN
 from .library import async_setup_library
 from .native_service import async_setup_native
-from .string_studio import (
-    async_register_string_panel,
-    async_remove_string_panel,
-    async_setup_string_studio,
-)
+from .string_studio import async_setup_string_studio, device_kind, reported_led_count
 
 VERSION = "2.1.1"
 PANEL_PATH = "hello-fairy-studio"
+# Hidden alias that opens the same panel with a string light selected (the 2.1.x fork
+# registered a separate String Studio panel here).
+STRINGS_ALIAS_PATH = "hello-fairy-strings"
+PANEL_COMPONENT = "hello-fairy-studio-panel"
 STATIC_PATH = "/hello_fairy_ble_static"
 
 
@@ -43,22 +46,31 @@ async def async_setup_studio(hass: HomeAssistant) -> None:
 
 
 async def async_register_studio_panel(hass: HomeAssistant) -> None:
-    """Register the integration panels once regardless of the number of devices."""
-    await async_register_string_panel(hass, STATIC_PATH, VERSION)
-    if frontend.async_panel_exists(hass, PANEL_PATH):
-        return
-    await panel_custom.async_register_panel(
-        hass,
-        frontend_url_path=PANEL_PATH,
-        webcomponent_name="hello-fairy-studio-panel",
-        sidebar_title="Curtain Studio",
-        sidebar_icon="mdi:string-lights",
-        module_url=f"{STATIC_PATH}/panel.js?v={VERSION}",
-        embed_iframe=False,
-        require_admin=True,
-        config_panel_domain=DOMAIN,
-        config={"version": VERSION},
-    )
+    """Register the one Studio panel (and its hidden alias) regardless of device count."""
+    if not frontend.async_panel_exists(hass, PANEL_PATH):
+        await panel_custom.async_register_panel(
+            hass,
+            frontend_url_path=PANEL_PATH,
+            webcomponent_name=PANEL_COMPONENT,
+            sidebar_title="Hello Fairy Studio",
+            sidebar_icon="mdi:string-lights",
+            module_url=f"{STATIC_PATH}/panel.js?v={VERSION}",
+            embed_iframe=False,
+            require_admin=True,
+            config_panel_domain=DOMAIN,
+            config={"version": VERSION},
+        )
+    if not frontend.async_panel_exists(hass, STRINGS_ALIAS_PATH):
+        # No sidebar_title: not shown in the sidebar, only reachable by URL.
+        await panel_custom.async_register_panel(
+            hass,
+            frontend_url_path=STRINGS_ALIAS_PATH,
+            webcomponent_name=PANEL_COMPONENT,
+            module_url=f"{STATIC_PATH}/panel.js?v={VERSION}",
+            embed_iframe=False,
+            require_admin=True,
+            config={"version": VERSION, "initial_kind": "string"},
+        )
 
 
 @callback
@@ -70,7 +82,7 @@ def async_remove_studio_if_unused(hass: HomeAssistant) -> None:
     ):
         return
     frontend.async_remove_panel(hass, PANEL_PATH, warn_if_unknown=False)
-    async_remove_string_panel(hass)
+    frontend.async_remove_panel(hass, STRINGS_ALIAS_PATH, warn_if_unknown=False)
 
 
 def _studio_device_display_name(
@@ -95,7 +107,11 @@ def _studio_device_display_name(
 def websocket_studio_devices(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Return configured, loaded curtains; no manual MAC or BLE scan required."""
+    """Return configured, loaded devices; no manual MAC or BLE scan required.
+
+    The key stays "curtains" for older panels; `kind` tells the panel which editor
+    a device uses ("string", "curtain", or "unknown" until the device reports its type).
+    """
     device_reg = dr.async_get(hass)
     curtains = []
     for entry in hass.config_entries.async_entries(DOMAIN):
@@ -113,6 +129,11 @@ def websocket_studio_devices(
                 "bt_name": bt_name,
                 "discovered": coordinator.device_discovered,
                 "snapshot": coordinator.studio_snapshot,
+                "kind": device_kind(coordinator),
+                "led_count": reported_led_count(coordinator),
+                "current_pattern": getattr(
+                    getattr(coordinator, "data", None), "current_pattern", None
+                ),
             }
         )
     connection.send_result(msg["id"], {"version": VERSION, "curtains": curtains})

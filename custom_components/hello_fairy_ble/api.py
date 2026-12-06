@@ -290,6 +290,8 @@ class HelloFairyAPI(NativeControls):
         self.current_pattern: str | None = None
         # Last string pattern HA uploaded (for brightness changes while it shows).
         self._last_string_pattern: tuple[str | None, StringPattern] | None = None
+        # True while the DIY picture on a string light is the one HA last uploaded.
+        self._ha_owns_string_pattern = False
 
     @property
     def address(self):
@@ -715,7 +717,7 @@ class HelloFairyAPI(NativeControls):
             self.current_preset = None
         if self.mode != MODE_PRESET or self.current_preset != STORED_PICTURE_SCENE:
             # Remote, app or preset replaced the DIY picture HA uploaded.
-            self.current_pattern = None
+            self._release_string_pattern()
         self._update_callback()
 
     async def set_power(self, state: bool):
@@ -736,6 +738,11 @@ class HelloFairyAPI(NativeControls):
             self.hsv = None
             self.current_preset = None
             self.mode = None
+
+    def _release_string_pattern(self) -> None:
+        """Something other than HA's string pattern upload now controls the lights."""
+        self.current_pattern = None
+        self._ha_owns_string_pattern = False
 
     async def set_color_hsv(self, h: int, s: int, v: int):
         """Set color using HSV values.
@@ -774,6 +781,7 @@ class HelloFairyAPI(NativeControls):
         self.mode = MODE_COLOR
         self._in_draw_mode = False
         self.current_preset = None
+        self._release_string_pattern()
         # Convert HSV to RGB for Home Assistant
         r, g, b = colorsys.hsv_to_rgb(h / 360, s / 100, v / 100)
         self.color = (int(r * 255), int(g * 255), int(b * 255))
@@ -798,10 +806,15 @@ class HelloFairyAPI(NativeControls):
             return
 
         brightness = max(0, min(100, brightness))
-        if self.mode == MODE_PRESET and self.current_preset == STORED_PICTURE_SCENE:
-            # A DIY picture is showing; the preset command would replace it.
+        if (
+            self.mode == MODE_PRESET
+            and self.current_preset == STORED_PICTURE_SCENE
+            and await self._is_string_light()
+        ):
+            # A DIY picture is showing on a string light; the preset command would
+            # replace it, so re-upload HA's own pattern at the new brightness.
             last = self._last_string_pattern
-            if last is None or self.current_pattern != last[0]:
+            if last is None or not self._ha_owns_string_pattern:
                 raise RuntimeError(
                     "A custom pattern from the Hello Fairy app is showing; its brightness "
                     "can only be changed from the app or remote"
@@ -826,6 +839,21 @@ class HelloFairyAPI(NativeControls):
         else:
             # If no color set, use white
             await self.set_color_hsv(0, 0, brightness)
+
+    async def _is_string_light(self) -> bool:
+        """Whether this is a string light, reading the device type if this link hasn't yet.
+
+        Curtains showing a Studio picture also report scene 201; only string lights
+        need their DIY picture re-uploaded instead of the preset command.
+        """
+        if self._device_info is None:
+            try:
+                async with self._command_lock:
+                    await self._ensure_connected()
+                    await self._read_device_info_locked()
+            except (RuntimeError, BleakError, TimeoutError, ConnectionError) as err:
+                _LOGGER.debug("Device type unknown for %s: %s", self.address, err)
+        return is_string_profile(self._device_info)
 
     async def set_preset(self, preset: int, *, brightness: int | None = None):
         """Set preset effect (1-58)."""
@@ -859,6 +887,7 @@ class HelloFairyAPI(NativeControls):
         # Clear color state when in preset mode
         self.color = None
         self.hsv = None
+        self._release_string_pattern()
 
     async def set_speed(self, speed: int) -> None:
         """Set preset speed (0-100)."""
@@ -878,7 +907,7 @@ class HelloFairyAPI(NativeControls):
         last = self._last_string_pattern
         if (
             last is not None
-            and self.current_pattern == last[0]
+            and self._ha_owns_string_pattern
             and self.mode == MODE_PRESET
             and self.current_preset == STORED_PICTURE_SCENE
         ):
@@ -888,6 +917,7 @@ class HelloFairyAPI(NativeControls):
     async def set_effect(self, effect_name: str, *, brightness: int | None = None):
         """Set effect by name."""
         if effect_name in EFFECT_PRESETS:
+            # set_preset also releases a string pattern HA uploaded.
             await self.set_preset(EFFECT_PRESETS[effect_name], brightness=brightness)
         else:
             _LOGGER.warning("Unknown effect: %s", effect_name)
@@ -1388,7 +1418,7 @@ class HelloFairyAPI(NativeControls):
                     await self._write_packet_locked(packet)
                     await asyncio.sleep(wait)
             except BaseException:
-                self.current_pattern = None
+                self._release_string_pattern()
                 _LOGGER.warning(
                     "String pattern upload aborted at %s; the lights may show a partial "
                     "pattern. Not retried automatically.",
@@ -1406,6 +1436,7 @@ class HelloFairyAPI(NativeControls):
             self.hsv = None
             self.current_pattern = name
             self._last_string_pattern = (name, pattern)
+            self._ha_owns_string_pattern = True
             self._last_upload = {
                 "kind": "string_pattern",
                 "name": name,

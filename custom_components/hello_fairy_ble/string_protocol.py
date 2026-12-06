@@ -40,6 +40,7 @@ MIN_PIXELS_PER_PACKET = 20  # refuse tiny-packet uploads (unverified on strings)
 MAX_STRING_LEDS = 1024
 MAX_PATTERN_TEXT = 4096
 MAX_SAVED_PATTERNS = 100
+MAX_NAME_LENGTH = 64
 
 # Scene number the controller reports while a DIY picture is showing (fairyctl).
 STORED_PICTURE_SCENE = 201

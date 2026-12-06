@@ -1,8 +1,8 @@
-# Curtain Studio guide
+# Hello Fairy Studio guide (curtains)
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
-Version **2.1.1** combines the integration and all Studio tools. Open **Curtain Studio** in HA's sidebar as an administrator. Choose your curtains under **Your Hello Fairy curtains**, ordered left to right. The **Device status & last sent** panel also shows any device-reported hardware profile (`model`, `firmware`, LED count, dimensions, `diy_type`).
+Version **2.1.1** combines the integration and all Studio tools. Open **Hello Fairy Studio** in HA's sidebar as an administrator (it was called Curtain Studio; the address is unchanged). Tick your curtains under **Your Hello Fairy devices**, ordered left to right; the curtain editor opens. Picking a string light there opens the string-light editor instead (see the README). The **Device status & last sent** panel also shows any device-reported hardware profile (`model`, `firmware`, LED count, dimensions, `diy_type`).
 
 ## Text, palettes and artwork areas
 

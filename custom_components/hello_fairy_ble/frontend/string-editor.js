@@ -1,5 +1,6 @@
-/** String Studio: paint a Hello Fairy string light LED by LED.
+/** String-light editor for Hello Fairy Studio: paint a string light LED by LED.
  *
+ * Hello Fairy Studio (panel.js) shows this editor when a string light is picked.
  * Colours are the light's own pixel bytes: 0-180 is hue/2 (fully saturated),
  * 254 is off and 255 is white. Saved patterns live in the integration entry's
  * options (the same ones Configure edits and the light lists as effects).
@@ -29,6 +30,8 @@ export const SWATCHES = [
   ["Off", OFF],
 ];
 const DEFAULT_LEDS = 50;
+// Matches the backend's MAX_EDITOR_LEDS.
+const MAX_LEDS = 500;
 const HISTORY = 50;
 
 const escape = (s) =>
@@ -150,14 +153,10 @@ export function previewFrame(pixels, motion, speed, brightness, ms) {
 }
 
 const STYLE = `
-:host{display:block;height:100%;background:var(--primary-background-color,#eef2f4);color:var(--primary-text-color,#172536);font:14px/1.5 var(--paper-font-body1_-_font-family,system-ui,sans-serif);--night:#0f141a;--night-line:#3a4450}
+:host{display:block;--night:#0f141a;--night-line:#3a4450}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-.page{height:100%;overflow:auto}
-.bar{display:flex;align-items:center;gap:14px;height:64px;padding:0 24px;background:var(--app-header-background-color,var(--primary-color,#087f73));color:var(--app-header-text-color,#fff)}
-h1{font-size:20px;font-weight:500;margin:0}.bar small{margin-left:auto;opacity:.85}
-.menu{color:inherit;background:transparent;border:0;font-size:24px;padding:0 8px;min-height:44px}
-main{max-width:1120px;margin:auto;padding:20px 24px 40px;display:grid;gap:16px}
+.wrap{display:grid;gap:16px;margin-bottom:18px}
 .card{background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#dce5e7);border-radius:14px;padding:14px 18px}
 h2{font-size:15px;font-weight:600;margin:0 0 10px}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
@@ -206,15 +205,14 @@ input[type=number]{width:90px}
 .dirty{font-size:13px;color:var(--secondary-text-color,#526373)}
 .dirty.on{color:var(--warning-color,#b26a00);font-weight:600}
 .send{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
-@media(max-width:600px){main{padding:12px 12px 32px;gap:12px}.bar{padding:0 12px}.bar small{display:none}.card{padding:12px}.lights{grid-template-columns:repeat(auto-fill,minmax(28px,1fr))}}
+@media(max-width:600px){.wrap{gap:12px}.card{padding:12px}.lights{grid-template-columns:repeat(auto-fill,minmax(28px,1fr))}}
 `;
 
-export class HelloFairyStringStudioPanel extends HTMLElement {
+export class HelloFairyStringEditor extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._lights = [];
-    this._address = null;
+    this._lightInfo = null;
     this._ledCount = DEFAULT_LEDS;
     this._pixels = resize([], DEFAULT_LEDS);
     this._color = 0;
@@ -229,35 +227,58 @@ export class HelloFairyStringStudioPanel extends HTMLElement {
     this._undo = [];
     this._redo = [];
     this._busy = false;
-    this._loaded = false;
+    this._visibility = () => this._showMotion();
   }
   set hass(hass) {
     this._hass = hass;
-    if (this.isConnected && !this._loaded && !this._loading) this._load();
   }
-  set narrow(value) {
-    this._narrow = value;
-    if (this._$) this._$("menu").hidden = !value;
-  }
-  set panel(value) {
-    this._panel = value;
+  get busy() {
+    return this._busy;
   }
   connectedCallback() {
     this._render();
-    if (this._hass && !this._loaded) this._load();
-    const tick = (ms) => {
-      this._drawPreview(ms);
-      this._raf = requestAnimationFrame(tick);
-    };
-    this._raf = requestAnimationFrame(tick);
+    document.addEventListener("visibilitychange", this._visibility);
+    this._reducedMotion = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    );
+    this._reducedMotion?.addEventListener?.("change", this._visibility);
+    this._schedulePreview();
   }
   disconnectedCallback() {
-    cancelAnimationFrame(this._raf);
+    this._stopPreview();
+    document.removeEventListener("visibilitychange", this._visibility);
+    this._reducedMotion?.removeEventListener?.("change", this._visibility);
+  }
+
+  /** Show the light the Studio's device picker chose. Returns false if the user
+   * keeps unsaved changes instead of switching to another light. */
+  setLight(light) {
+    const previous = this._lightInfo;
+    if (light && previous && light.address === previous.address) {
+      this._lightInfo = light;
+      if (light.led_count && light.led_count !== this._ledCount)
+        this._setLedCount(light.led_count);
+      this._showLightInfo();
+      this._showPatterns();
+      this._updateState();
+      return true;
+    }
+    if (previous && this.dirty && !this._confirmDiscard()) return false;
+    this._lightInfo = light || null;
+    this._ledCount = Math.min(
+      MAX_LEDS,
+      Math.max(1, light?.led_count || DEFAULT_LEDS),
+    );
+    this._patterns = [];
+    this._newPattern(true);
+    this._showLightInfo();
+    if (light) this._loadPatterns(true);
+    return true;
   }
 
   // ---------------------------------------------------------------- state
   _light() {
-    return this._lights.find((l) => l.address === this._address);
+    return this._lightInfo;
   }
   _signature() {
     return JSON.stringify([
@@ -279,84 +300,30 @@ export class HelloFairyStringStudioPanel extends HTMLElement {
     this._paintBulbs();
     this._updateState();
   }
-  _countKey() {
-    return `hello_fairy_ble.strings.leds.${this._address}`;
+  _changed() {
+    // Saved patterns and the showing pattern changed: the Studio reloads its devices.
+    this.dispatchEvent(
+      new CustomEvent("studio-devices-changed", {
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
   // ---------------------------------------------------------------- data
   async _ws(msg) {
     return this._hass.callWS(msg);
   }
-  async _load() {
-    this._loading = true;
-    try {
-      const result = await this._ws({
-        type: "hello_fairy_ble/strings/devices",
-      });
-      this._lights = result.lights || [];
-      this._maxLeds = result.max_leds || 500;
-      this._loaded = true;
-      const usable = this._lights.filter((l) => l.profile !== "other");
-      if (!this._address || !this._light())
-        this._address = (usable[0] || this._lights[0])?.address || null;
-      this._showLights();
-      if (this._address) await this._selectLight(this._address, true);
-      else
-        this._message(
-          "No Hello Fairy lights are loaded. Add one in Settings → Devices & services.",
-        );
-    } catch (e) {
-      this._message(
-        `Lights could not be loaded: ${e.message || e}. You need to be an administrator.`,
-        true,
-      );
-    } finally {
-      this._loading = false;
-      this._updateState();
-    }
-  }
-  async _refreshLights() {
-    try {
-      const result = await this._ws({
-        type: "hello_fairy_ble/strings/devices",
-      });
-      this._lights = result.lights || [];
-      this._showLights();
-    } catch {
-      /* keep the last list */
-    }
-  }
-  async _selectLight(address, initial = false) {
-    if (!initial && this.dirty && !this._confirmDiscard()) {
-      this._$("light").value = this._address;
-      return;
-    }
-    this._address = address;
+  async _loadPatterns(openShowing = false) {
     const light = this._light();
-    let count = light?.led_count;
-    if (!count) {
-      try {
-        count = Number(localStorage.getItem(this._countKey())) || DEFAULT_LEDS;
-      } catch {
-        count = DEFAULT_LEDS;
-      }
-    }
-    this._ledCount = Math.min(count, this._maxLeds || 500);
-    this._showLights();
-    this._newPattern(true);
-    await this._loadPatterns();
-    const current = light?.current_pattern;
-    if (initial && current && this._patterns.some((p) => p.name === current))
-      this._loadPattern(current, true);
-  }
-  async _loadPatterns() {
-    if (!this._address) return;
+    if (!light) return;
     try {
       const result = await this._ws({
         type: "hello_fairy_ble/strings/patterns",
-        address: this._address,
+        address: light.address,
         led_count: this._ledCount,
       });
+      if (this._light()?.address !== light.address) return;
       this._patterns = result.patterns || [];
     } catch (e) {
       this._patterns = [];
@@ -366,35 +333,19 @@ export class HelloFairyStringStudioPanel extends HTMLElement {
       );
     }
     this._showPatterns();
-  }
-  async _readFromLight() {
-    if (this._busy) return;
-    this._setBusy(true, "Asking the light for its LED count…");
-    try {
-      await this._ws({
-        type: "hello_fairy_ble/studio/read_status",
-        address: this._address,
-      });
-      await this._refreshLights();
-      const count = this._light()?.led_count;
-      if (count) {
-        this._setLedCount(count);
-        this._message(`The light reports ${count} LEDs.`);
-      } else
-        this._message("The light did not report a string LED count.", true);
-    } catch (e) {
-      this._message(`Could not read the light: ${e.message || e}`, true);
-    } finally {
-      this._setBusy(false);
-    }
+    const current = light.current_pattern;
+    if (
+      openShowing &&
+      current &&
+      !this.dirty &&
+      this._patterns.some((p) => p.name === current)
+    )
+      this._loadPattern(current, true);
   }
   _setLedCount(count) {
-    count = Math.max(1, Math.min(this._maxLeds || 500, Math.round(count) || 1));
+    count = Math.max(1, Math.min(MAX_LEDS, Math.round(count) || 1));
     if (count === this._ledCount) return;
     this._ledCount = count;
-    try {
-      localStorage.setItem(this._countKey(), String(count));
-    } catch {}
     this._pixels = resize(this._pixels, count);
     this._sel = null;
     this._buildBulbs();
@@ -480,7 +431,7 @@ export class HelloFairyStringStudioPanel extends HTMLElement {
     try {
       const result = await this._ws({
         type: "hello_fairy_ble/strings/save_pattern",
-        address: this._address,
+        address: this._light().address,
         name,
         pixels: this._pixels,
         motion: this._motion,
@@ -492,7 +443,7 @@ export class HelloFairyStringStudioPanel extends HTMLElement {
       this._saved = this._signature();
       this._$("name").value = result.name;
       await this._loadPatterns();
-      await this._refreshLights();
+      this._changed();
       this._message(
         `Saved “${result.name}”. It is in the light's effect list and in Configure. Nothing was sent to the lights.`,
       );
@@ -515,13 +466,13 @@ export class HelloFairyStringStudioPanel extends HTMLElement {
     try {
       await this._ws({
         type: "hello_fairy_ble/strings/delete_pattern",
-        address: this._address,
+        address: this._light().address,
         name,
       });
       this._loadedName = null;
       this._saved = "";
       await this._loadPatterns();
-      await this._refreshLights();
+      this._changed();
       this._message(
         `Deleted “${name}”. The editor still holds it if you want to save it again.`,
       );
@@ -534,9 +485,9 @@ export class HelloFairyStringStudioPanel extends HTMLElement {
   async _send() {
     const byName = this._loadedName && !this.dirty;
     const data = byName
-      ? { address: this._address, pattern: this._loadedName }
+      ? { address: this._light().address, pattern: this._loadedName }
       : {
-          address: this._address,
+          address: this._light().address,
           colors: colorsText(this._pixels),
           fill: "repeat",
           motion: this._motion,
@@ -551,7 +502,7 @@ export class HelloFairyStringStudioPanel extends HTMLElement {
         service: "set_string_pattern",
         service_data: data,
       });
-      await this._refreshLights();
+      this._changed();
       this._message(
         byName
           ? `Sent “${this._loadedName}” to the lights.`
@@ -657,29 +608,19 @@ export class HelloFairyStringStudioPanel extends HTMLElement {
   // ------------------------------------------------------------- rendering
   _render() {
     if (this._$) return;
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="page"><header class="bar"><button id="menu" class="menu" aria-label="Open sidebar" hidden>☰</button><h1>String Studio</h1><small>Hello Fairy · string lights</small></header><main>
-<section class="card" aria-labelledby="h-light"><h2 id="h-light">Light</h2><div class="row"><select id="light" aria-label="Light"></select><span id="ledinfo"></span></div><div id="ledset" class="row" hidden style="margin-top:8px"><label>LEDs <input id="ledcount" type="number" min="1" max="500" step="1"></label><button id="readled">Read from light</button></div><p id="lighthelp" class="help"></p></section>
-<section class="card" aria-labelledby="h-pattern"><h2 id="h-pattern">Pattern</h2><div class="row"><select id="pattern" aria-label="Saved pattern to edit"></select><button id="new">New</button></div><div class="row" style="margin-top:8px"><input id="name" type="text" maxlength="64" placeholder="Pattern name" aria-label="Pattern name"><button id="save" class="primary">Save</button><button id="delete" class="danger">Delete</button></div><p class="help"><span id="dirty" class="dirty"></span> Saved patterns appear in the light's effect list and under Settings → Devices &amp; services → Hello Fairy → Configure.</p></section>
+    this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="wrap">
+<section class="card" aria-labelledby="h-pattern"><h2 id="h-pattern">Pattern</h2><p id="lighthelp" class="help" style="margin:0 0 10px"></p><div class="row"><select id="pattern" aria-label="Saved pattern to edit"></select><button id="new">New</button></div><div class="row" style="margin-top:8px"><input id="name" type="text" maxlength="64" placeholder="Pattern name" aria-label="Pattern name"><button id="save" class="primary">Save</button><button id="delete" class="danger">Delete</button></div><p class="help"><span id="dirty" class="dirty"></span> Saved patterns appear in the light's effect list and under Settings → Devices &amp; services → Hello Fairy → Configure.</p></section>
 <section class="card" aria-labelledby="h-edit"><h2 id="h-edit">Lights</h2><div class="row"><span class="seg" role="group" aria-label="Tool"><button data-mode="paint">🖌 Paint</button><button data-mode="select">⬚ Select</button><button data-mode="pick">💧 Pick colour</button></span><span id="selinfo" class="help" style="margin:0"></span></div><p id="modehelp" class="help"></p><div class="strip" style="margin-top:10px"><div id="lights" class="lights" role="group" aria-label="LEDs along the string, first to last"></div></div>
 <div class="colorbar"><div id="current" class="current" role="img"></div><div><label for="hue" class="help" style="margin:0;display:block">Hue <span id="colorlabel"></span></label><input id="hue" class="hue" type="range" min="0" max="180" step="1" aria-label="Hue"></div></div>
 <div id="swatches" class="swatches" role="group" aria-label="Colour"></div>
 <div class="sat" role="note"><span aria-hidden="true">ⓘ</span><span>These lights show only <strong>fully saturated colours</strong>, <strong>white</strong> or <strong>off</strong>. Pale or pastel tints aren't possible, so there is no saturation control. Use the brightness slider to dim the whole string.</span></div>
 <div class="tools" role="group" aria-label="Edit tools"><button id="fill" title="Paint every light (or the selection) with the current colour">Fill all</button><button id="repeat" title="Repeat the selected lights along the whole string">Repeat selection</button><button id="mirror" title="Copy the first half onto the second half, reflected">Mirror</button><button id="flip" title="Reverse the order">Flip</button><button id="left" title="Move every colour one light toward the start" aria-label="Shift left">◀ Shift</button><button id="right" title="Move every colour one light toward the end" aria-label="Shift right">Shift ▶</button><button id="undo">↶ Undo</button><button id="redo">↷ Redo</button><button id="clearsel">Clear selection</button></div></section>
 <section class="card" aria-labelledby="h-motion"><h2 id="h-motion">Motion and preview</h2><span id="motions" class="seg" role="group" aria-label="Motion"></span><div class="sliders"><label for="speed">Speed</label><input id="speed" type="range" min="0" max="100" step="1"><output id="speedv"></output><label for="brightness">Brightness</label><input id="brightness" type="range" min="0" max="100" step="1"><output id="brightv"></output></div>
-<div class="strip preview" style="margin-top:14px" aria-label="Animated preview"><div id="preview" class="lights"></div></div><p class="help">Preview only: on the lights the speed and the direction of Forward and Backward may differ.</p>
+<div class="strip preview" style="margin-top:14px" aria-label="Animated preview"><div id="preview" class="lights"></div></div><p id="previewnote" class="help"></p>
 <div class="send"><button id="send" class="primary">Send to lights</button><span class="help" style="margin:0">Uploads this pattern with its motion, speed and brightness.</span></div><div id="status" class="status" role="status" aria-live="polite"></div></section>
-</main></div>`;
+</div>`;
     this._$ = (id) => this.shadowRoot.getElementById(id);
     const $ = this._$;
-    $("menu").hidden = !this._narrow;
-    $("menu").onclick = () =>
-      this.dispatchEvent(
-        new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true }),
-      );
-    $("light").onchange = () => this._selectLight($("light").value);
-    $("ledcount").onchange = () =>
-      this._setLedCount(Number($("ledcount").value));
-    $("readled").onclick = () => this._readFromLight();
     $("pattern").onchange = () =>
       $("pattern").value
         ? this._loadPattern($("pattern").value)
@@ -752,34 +693,12 @@ export class HelloFairyStringStudioPanel extends HTMLElement {
     this._paintBulbs();
     this._updateState();
   }
-  _showLights() {
+  _showLightInfo() {
     if (!this._$) return;
-    const $ = this._$;
-    $("light").innerHTML = this._lights
-      .map(
-        (l) =>
-          `<option value="${escape(l.address)}" ${l.address === this._address ? "selected" : ""}>${escape(l.name)}${l.profile === "other" ? " (not a string light)" : ""}</option>`,
-      )
-      .join("");
-    $("light").disabled = this._lights.length < 2;
     const light = this._light();
-    const known = Boolean(light?.led_count);
-    $("ledinfo").textContent = known
-      ? `${light.led_count} LEDs, reported by the light`
-      : light
-        ? "LED count not read yet"
-        : "";
-    $("ledset").hidden = !light || known;
-    $("ledcount").value = this._ledCount;
-    $("ledcount").max = this._maxLeds || 500;
-    $("lighthelp").textContent =
-      light?.profile === "other"
-        ? "This light reports a curtain or other non-string profile. Use Curtain Studio for it."
-        : light && !known
-          ? "Home Assistant reads the LED count the first time it talks to the light. Set it here, or press Read from light (this connects to the light but changes nothing)."
-          : light?.current_pattern
-            ? `Showing now: “${light.current_pattern}”.`
-            : "";
+    this._$("lighthelp").textContent = light
+      ? `${light.name} · ${this._ledCount} LEDs${light.current_pattern ? ` · showing “${light.current_pattern}”` : ""}`
+      : "";
   }
   _showPatterns() {
     if (!this._$) return;
@@ -835,6 +754,45 @@ export class HelloFairyStringStudioPanel extends HTMLElement {
         `LED ${i + 1}: ${colorName(v)}${sel ? ", selected" : ""}`,
       );
     });
+    // An animating preview picks up the change on its next frame.
+    if (this._raf === undefined) this._drawPreview(0);
+  }
+  _previewAnimates() {
+    return (
+      this._motion !== "still" &&
+      !document.hidden &&
+      !this._reducedMotion?.matches &&
+      this.isConnected
+    );
+  }
+  /** Draw the preview once; keep animating only while it can show motion. */
+  _schedulePreview() {
+    if (!this._$) return;
+    this._drawPreview(0);
+    if (!this._previewAnimates()) {
+      this._stopPreview();
+      return;
+    }
+    if (this._raf !== undefined) return;
+    const start = performance.now();
+    let last = -Infinity;
+    const tick = (now) => {
+      if (!this._previewAnimates()) {
+        this._stopPreview();
+        this._drawPreview(0);
+        return;
+      }
+      if (now - last >= 50) {
+        this._drawPreview(now - start);
+        last = now;
+      }
+      this._raf = requestAnimationFrame(tick);
+    };
+    this._raf = requestAnimationFrame(tick);
+  }
+  _stopPreview() {
+    if (this._raf !== undefined) cancelAnimationFrame(this._raf);
+    this._raf = undefined;
   }
   _drawPreview(ms) {
     if (!this._$) return;
@@ -881,11 +839,18 @@ export class HelloFairyStringStudioPanel extends HTMLElement {
     this._$("speedv").textContent = this._speed;
     this._$("brightv").textContent = `${this._brightness}%`;
     this._$("speed").disabled = this._motion === "still";
+    this._$("previewnote").textContent = this._reducedMotion?.matches
+      ? "Reduced motion is on, so the preview stays still."
+      : "Preview only: on the lights the speed and the direction of Forward and Backward may differ.";
+    this._schedulePreview();
   }
   _setBusy(busy, text) {
     this._busy = busy;
     if (text) this._message(text);
     this._updateState();
+    this.dispatchEvent(
+      new CustomEvent("studio-busy", { bubbles: true, composed: true }),
+    );
   }
   _message(text, error = false) {
     if (!this._$) return;
@@ -897,8 +862,8 @@ export class HelloFairyStringStudioPanel extends HTMLElement {
     if (!this._$) return;
     const $ = this._$;
     const light = this._light();
-    const usable = Boolean(light) && light.profile !== "other";
-    const busy = this._busy || this._loading;
+    const usable = Boolean(light);
+    const busy = this._busy;
     const name = $("name").value.trim();
     $("dirty").textContent = this.dirty
       ? "Unsaved changes."
@@ -911,7 +876,6 @@ export class HelloFairyStringStudioPanel extends HTMLElement {
     $("save").disabled = busy || !usable || !name;
     $("delete").disabled = busy || !this._loadedName;
     $("send").disabled = busy || !usable;
-    $("readled").disabled = busy || !light;
     $("new").disabled = busy;
     $("pattern").disabled = busy || !light;
     $("repeat").disabled = !this._sel;
@@ -925,8 +889,5 @@ export class HelloFairyStringStudioPanel extends HTMLElement {
   }
 }
 
-if (!customElements.get("hello-fairy-string-studio-panel"))
-  customElements.define(
-    "hello-fairy-string-studio-panel",
-    HelloFairyStringStudioPanel,
-  );
+if (!customElements.get("hello-fairy-string-editor"))
+  customElements.define("hello-fairy-string-editor", HelloFairyStringEditor);

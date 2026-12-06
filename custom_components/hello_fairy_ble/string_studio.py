@@ -1,4 +1,4 @@
-"""String Studio: an admin sidebar panel for painting string-light patterns LED by LED.
+"""String-light editor backend for Hello Fairy Studio: saved patterns, LED by LED.
 
 Patterns are the same named patterns kept in each entry's options (Configure) and shown
 as light effects. Sending to the lights goes through `hello_fairy_ble.set_string_pattern`
@@ -10,13 +10,13 @@ from __future__ import annotations
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.components import frontend, panel_custom, websocket_api
+from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
 
 from .const import CONF_PATTERNS, DOMAIN, EFFECT_PRESETS
 from .string_protocol import (
+    MAX_NAME_LENGTH,
     MAX_SAVED_PATTERNS,
     MOTIONS,
     StringPattern,
@@ -25,40 +25,14 @@ from .string_protocol import (
     validate_pixel,
 )
 
-STRING_PANEL_PATH = "hello-fairy-strings"
 # The editor shows every LED; 500 keeps the saved text under the pattern text limit.
 MAX_EDITOR_LEDS = 500
-MAX_NAME_LENGTH = 64
 
 _PERCENT = vol.All(vol.Coerce(int), vol.Range(min=0, max=100))
 
 
-async def async_register_string_panel(hass: HomeAssistant, static_path: str, version: str) -> None:
-    """Register the String Studio panel once; admin only, like Curtain Studio."""
-    if frontend.async_panel_exists(hass, STRING_PANEL_PATH):
-        return
-    await panel_custom.async_register_panel(
-        hass,
-        frontend_url_path=STRING_PANEL_PATH,
-        webcomponent_name="hello-fairy-string-studio-panel",
-        sidebar_title="String Studio",
-        sidebar_icon="mdi:led-strip-variant",
-        module_url=f"{static_path}/string-studio.js?v={version}",
-        embed_iframe=False,
-        require_admin=True,
-        # No config_panel_domain: Curtain Studio already claims the integration's panel link.
-        config={"version": version},
-    )
-
-
-@callback
-def async_remove_string_panel(hass: HomeAssistant) -> None:
-    frontend.async_remove_panel(hass, STRING_PANEL_PATH, warn_if_unknown=False)
-
-
 @callback
 def async_setup_string_studio(hass: HomeAssistant) -> None:
-    websocket_api.async_register_command(hass, websocket_string_devices)
     websocket_api.async_register_command(hass, websocket_string_patterns)
     websocket_api.async_register_command(hass, websocket_string_save)
     websocket_api.async_register_command(hass, websocket_string_delete)
@@ -80,18 +54,20 @@ def _entry_for_address(hass: HomeAssistant, address: str) -> ConfigEntry:
     raise ValueError("This light is not configured or loaded")
 
 
-def _reported_led_count(coordinator: Any) -> int | None:
+def reported_led_count(coordinator: Any) -> int | None:
+    """LED count of a string light, as the light reported it (None for other devices)."""
     info = (coordinator.studio_snapshot or {}).get("device_info")
     if is_string_profile(info):
         return info["led_count"]
     return None
 
 
-def _profile(coordinator: Any) -> str:
+def device_kind(coordinator: Any) -> str:
+    """Which Studio editor a device uses: "string", "curtain", or "unknown" (not read yet)."""
     info = (coordinator.studio_snapshot or {}).get("device_info")
     if not info:
         return "unknown"
-    return "string" if is_string_profile(info) else "other"
+    return "string" if is_string_profile(info) else "curtain"
 
 
 def _patterns(entry: ConfigEntry) -> dict[str, dict]:
@@ -148,43 +124,6 @@ def _check_name(name: str) -> str:
     if name in EFFECT_PRESETS:
         raise ValueError(f"{name!r} is a built-in effect name")
     return name
-
-
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/strings/devices"})
-@websocket_api.require_admin
-@callback
-def websocket_string_devices(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
-) -> None:
-    """Loaded Hello Fairy lights, their reported LED count and saved pattern names."""
-    from .studio import _studio_device_display_name
-
-    device_reg = dr.async_get(hass)
-    lights = []
-    for entry in _loaded_entries(hass):
-        coordinator = entry.runtime_data.coordinator
-        data = getattr(coordinator, "data", None)
-        lights.append(
-            {
-                "address": coordinator.device_address,
-                "name": _studio_device_display_name(
-                    device_reg, entry, coordinator.device_name, coordinator.device_address
-                ),
-                "profile": _profile(coordinator),
-                "led_count": _reported_led_count(coordinator),
-                "patterns": sorted(_patterns(entry), key=str.casefold),
-                "current_pattern": getattr(data, "current_pattern", None),
-            }
-        )
-    connection.send_result(
-        msg["id"],
-        {
-            "lights": lights,
-            "max_leds": MAX_EDITOR_LEDS,
-            "max_patterns": MAX_SAVED_PATTERNS,
-            "motions": list(MOTIONS),
-        },
-    )
 
 
 @websocket_api.websocket_command(

@@ -101,16 +101,22 @@ along the string; **stretch** spreads them over the whole string once. **Motion*
 forward, scroll backward, blink or breathe.
 While a pattern shows, the **Speed** slider changes its motion speed without uploading it again.
 
-**String Studio** (sidebar, administrators only) is a visual editor for these patterns. It shows one bulb per
-LED, wrapped onto several rows on narrow screens. Click a bulb or drag across several to paint them; **Select**
-marks a run of LEDs for **Repeat selection**, and **Pick colour** copies a bulb's colour. Other tools: fill,
-mirror (first half reflected onto the second), flip, shift left/right (wrapping), undo and redo. The colour
-picker offers only what the lights can show: a fully saturated hue, white or off. Choose a motion, speed and
-brightness, watch the animated preview (approximate), then **Send to lights** (this calls
-`set_string_pattern`). **Save as new** / **Update** / **Delete** edit the same named patterns as Configure,
-and any saved pattern can be loaded back into the editor. Patterns saved from the studio store every LED
-exactly (`h0*5, white*5, ...`, fill repeat). The studio uses the LED count the light reports; if HA hasn't
-talked to the light yet, set it by hand or press **Read from light**. Up to 500 LEDs.
+**Hello Fairy Studio** (sidebar, administrators only) is the visual editor for these patterns, the same
+panel that edits curtains. Pick a string light under **Your Hello Fairy devices** and the string editor opens;
+pick curtains and the curtain editor opens. A light whose type HA hasn't read yet shows **Read device type**,
+which asks the light what it is and changes nothing on it. The old `/hello-fairy-strings` address still works
+and opens the panel with a string light selected.
+
+The string editor shows one bulb per LED, wrapped onto several rows on narrow screens. Click a bulb or drag
+across several to paint them; **Select** marks a run of LEDs for **Repeat selection**, and **Pick colour**
+copies a bulb's colour. Other tools: fill, mirror (first half reflected onto the second), flip, shift
+left/right (wrapping), undo and redo. The colour picker offers only what the lights can show: a fully
+saturated hue, white or off. Choose a motion, speed and brightness, watch the preview (approximate; it stops
+animating when the motion is still, the tab is hidden or your system asks for reduced motion), then **Send to
+lights** (this calls `set_string_pattern`). **Save as new** / **Update** / **Delete** edit the same named
+patterns as Configure, and any saved pattern can be loaded back into the editor; the pattern showing on the
+light opens first. Patterns saved from the studio store every LED exactly (`h0*5, white*5, ...`, fill
+repeat). The editor uses the LED count the light reports (up to 500), or 50 until HA has read it.
 
 **Action `hello_fairy_ble.set_string_pattern`** uploads a pattern directly, by `colors` or by the name of a
 saved `pattern` (other fields override it). `save_as` also saves it under that name, which is a quick way to
@@ -185,7 +191,7 @@ Commands use the following structure:
 
 ### Status Notifications
 
-The device sends status updates via BLE notifications when state changes from the remote. You can also explicitly request current device state using the diagnostic **Refresh status** button entity, the `hello_fairy_ble.refresh_status` action, or **Read device status** in Curtain Studio (command `01`); reported fields depend on the device profile.
+The device sends status updates via BLE notifications when state changes from the remote. You can also explicitly request current device state using the diagnostic **Refresh status** button entity, the `hello_fairy_ble.refresh_status` action, or **Read device status** in Hello Fairy Studio (command `01`); reported fields depend on the device profile.
 
 - Power state (byte 6): `00` = off, `01` = on
 - Mode (byte 7): `01` = color mode, `02` = preset mode

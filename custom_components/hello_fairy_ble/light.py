@@ -100,9 +100,11 @@ class HelloFairyLight(CoordinatorEntity[HelloFairyCoordinator], LightEntity):
     @property
     def effect(self) -> str | None:
         """Return current effect."""
+        if self.coordinator.data.mode != 2:
+            return None
         if getattr(self.coordinator.data, "current_pattern", None):
             return self.coordinator.data.current_pattern
-        if self.coordinator.data.mode == 2 and self.coordinator.data.current_preset:
+        if self.coordinator.data.current_preset:
             # Find effect name by preset number
             preset_num = self.coordinator.data.current_preset
             for effect_name, preset_value in EFFECT_PRESETS.items():
