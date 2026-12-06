@@ -55,7 +55,7 @@ Text, palette remaps, artwork regions and symmetry tools change the logical fram
 
 ## Additional native controls in rc5
 
-These controls require fresh information for the exact researched profile: raw model `25025`, firmware `4.6.0`, 400 LEDs, 20 columns, 20 rows, DIY type 3. Other profiles fail clearly. The extra commands fit within a 20-byte GATT value; this does not relax the separate 242-byte full-image preflight. No new capability probes, time synchronization or timer changes run automatically at startup or during ordinary controls.
+These controls require fresh information for the exact researched profile: raw model `25025`, firmware `4.6.0`, 400 LEDs, 20 columns, 20 rows, DIY type 3. Other profiles fail clearly. The extra commands fit within a 20-byte GATT value; this does not relax the separate 242-byte full-image preflight. No new capability probes, time synchronization or timer changes run automatically at startup or during ordinary controls; the only automatic clock write starts an in-step multi-curtain animation upload (below).
 
 **Inspect capabilities** explicitly queries preset speed (`0C`), font support (`DD`) and the two timer banks (`06`, `07`). A timeout leaves the relevant feature unconfirmed. Only genuine checksummed replies from the current session establish support; a write echo is not accepted as a complete timer bank. Session capabilities expire when the connection changes. Inspection changes no mode, artwork, clock or schedule.
 
@@ -63,9 +63,23 @@ These controls require fresh information for the exact researched profile: raw m
 | --- | --- |
 | Built-in music response | Information extension tag `08` must advertise value `03`. Command `03` payload is `03, (music_mode << 4) | auto_color, sensitivity, brightness_BE16, hue_BE16, saturation_BE16`. Modes 1–4 use the device microphone; phone audio modes 5–8 are excluded. Brightness/saturation use scale 1000. Mode 1 forces automatic colors. Status mode 3 must subsequently be reported. |
 | Preset speed | Empty `0C` query; one-byte 0–100 response establishes support. Setter uses one-byte speed and requires a current built-in scene status (mode 2). Readback verifies the result. DIY movement retains its separate D0 speed. |
-| Explicit clock sync | `05`: UTC Unix seconds BE4, offset sign byte (`0` negative, `1` nonnegative), absolute offset BE2 minutes. The original capture contains this write and its echo. No automatic synchronization is introduced. |
+| Explicit clock sync | `05`: UTC Unix seconds BE4, offset sign byte (`0` negative, `1` nonnegative), absolute offset BE2 minutes. The original capture contains this write and its echo. Besides the explicit action, it is written only at the start of in-step multi-curtain animation uploads. |
 | Power countdown | `04`: seconds BE4, target power byte. Range 0–86400; zero cancels. Current status `01` includes countdown seconds BE3. Verification reports device status, not proof of the future power transition. |
 | Native schedules | `06` reads the first four slots; `07` reads the remaining four. Each complete response contains 16 bytes. Both banks must be valid before a single-slot edit. The app writes one four-byte slot with command `06`, including slots 4–7, then the integration rereads for verification. |
+
+### In-step multi-curtain animations
+
+Each curtain plays a two-picture animation on its own internal clock. An HCI capture of the official app driving two curtains as an **Extend** group shows how it keeps them in step: it writes the same `05` clock packet to both curtains at the same moment, and gives each one its place in the group with command `20`:
+
+| Curtain | Packet |
+| --- | --- |
+| Extend, first | `aa 20 07 00 02 01 00 00 03 20 f7` |
+| Extend, second | `aa 20 07 01 02 01 01 90 03 20 89` |
+| Taken out of the group (alone) | `aa 20 07 00 01 01 00 00 03 20 f6` |
+
+The payload reads as group index, group size, `01`, LED offset BE2 (`0x0190` = 400) and `0x0320` (800 in all three captures); only the three captured packets are used. A curtain left at index 1 of an Extend group shows nothing of a 400-pixel DIY picture, so Studio sends the captured *alone* packet.
+
+For a two-picture animation split over several curtains and started from the Library, Favorites or Playlists, Studio writes to every curtain, packet by packet at the same moments: `05` (HA's current time, read just before sending), `20` alone, the usual two-picture sequence (its captured playback `D0` uses the design speed instead of 100), the design's `D0`/`DC` playback controls, a still-picture `D0` for 0.3 s and the playback controls again, which restarts every curtain on picture 1 together. The shared timeline restarts after each 242-byte `DA` write. Curtains are prepared and checked first; if any of them cannot be, nothing is sent in step and Studio uploads them one after the other.
 
 Timer bytes are: weekday mask/repeat, hour, minute, flags. Weekday bits 1–7 mean Monday–Sunday; bit 0 means repeat. Flags contain target power (bit 0), enabled (1), exists (3), slot number (4–6), executed (7); bit 2 is reserved. A new edit clears executed and sets exists. Empty weekdays means a one-time schedule. An individual edit does not send or rewrite the other slots.
 

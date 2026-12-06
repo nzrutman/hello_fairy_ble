@@ -16,6 +16,8 @@ This custom integration allows you to control Hello Fairy Bluetooth LED string l
 
 This integration works with Hello Fairy Bluetooth LED string lights that advertise with the name pattern `Hello Fairy-*`.  These used to be sold directly under the "Hello Fairy" brand; now I seem to find them under different names such as "Minetom". I'm not sure if the bluetooth identifier has changed as well, but hopefully these will be autodetected as well. If your Bluetooth string lights are controlled via the Hello Fairy app, they will likely work with this integration.
 
+Some curtain lights advertise no Bluetooth name at all, only a MAC-embedded service UUID matching `49535343-<mac>-9fafd205e455`. These are not discovered automatically, but can be added with **Add Integration**, where they are listed as `Hello Fairy-XXXX` (the last four characters of the Bluetooth address).
+
 ## Requirements
 
 Version 2.1 requires Home Assistant **2026.9.3 or newer**, for both string lights and curtains.
@@ -52,7 +54,9 @@ Once configured, your Hello Fairy lights will appear as a light entity in Home A
 - **Brightness**: Adjust brightness with the brightness slider
 - **Effects**: Choose from 14 built-in effects in the effect dropdown
 - **Preset**: There is also a separate numerical control to select any of the full range of effects by number
+- **Speed**: A numerical slider (0–100) to adjust preset animation speed (command `0x0C`)
 - **Refresh status**: A diagnostic button entity (and `hello_fairy_ble.refresh_status` action) lets you explicitly request current device status (`AA 01 00 AB`) without startup or background polling
+- **Idle Bluetooth disconnect delay**: Per-device **Configure** option (`0–600` seconds, default `0` to stay connected) that closes the BLE connection after commands finish for strips sensitive to persistent BLE connections or to free the link for the phone app
 
 ### Available Effects
 
@@ -113,6 +117,12 @@ Commands use the following structure:
   - VVVV: Brightness (0-1000, 2 bytes)
   - CC: Checksum
 
+### Speed Commands
+
+- **Preset Speed**: `AA 0C 01 SS CC` (does not emit a 4-byte ACK)
+  - SS: Speed (0-100)
+  - CC: Checksum
+
 ### Status Notifications
 
 The device sends status updates via BLE notifications when state changes from the remote. You can also explicitly request current device state using the diagnostic **Refresh status** button entity, the `hello_fairy_ble.refresh_status` action, or **Read device status** in Curtain Studio (command `01`); reported fields depend on the device profile.
@@ -130,7 +140,7 @@ Studio provides image import, painting, patterns, text, saved designs, multi-cur
 
 ### Installation and compatibility
 
-Version 2.1 requires Home Assistant **2026.9.3 or newer**. Back up the existing integration folder, install the complete `custom_components/hello_fairy_ble` folder, restart HA and refresh the browser. Keep existing configured devices. Open **Curtain Studio** in the sidebar as an administrator; the header should show **2.1.0**.
+Version 2.1 requires Home Assistant **2026.9.3 or newer**. Back up the existing integration folder, install the complete `custom_components/hello_fairy_ble` folder, restart HA and refresh the browser. Keep existing configured devices. Open **Curtain Studio** in the sidebar as an administrator; the header should show **2.1.1**.
 
 DIY uploads require verified ATT MTU ≥245 and at least 242 bytes per write. Both ESPHome Bluetooth proxies (the tested ESPHome 2026.9.1 proxy reported MTU 512 and capacity 509) and direct local Linux BlueZ adapters (via lazy MTU acquisition) are supported. When multiple curtains/lights are configured, the integration shares BLE connection slots automatically (keeping at most 2 active connections open and evicting the least-recently-used idle device before connecting another) so 4+ devices can share a single 3-slot ESPHome ESP32 proxy. The integration reproduces the captured Android six-packet transfer and refuses unsupported capacity; it does not probe oversized writes or fall back to many tiny image packets. Standard light controls remain available when DIY is unsupported.
 
@@ -140,7 +150,7 @@ Commands are serialized. Connection setup uses bounded retries, but uncertain wr
 
 See [STUDIO_GUIDE.md](STUDIO_GUIDE.md) for all controls, automation actions and backups, [PROTOCOL.md](PROTOCOL.md) and [NATIVE_EVIDENCE.md](NATIVE_EVIDENCE.md) for protocol evidence, and [VALIDATION.md](VALIDATION.md) for tests and hardware reports.
 
-Device reports are separate from upload history and local previews. Full pixel readback and synchronized cross-curtain movement are unproven. Native font uploads, extra device storage, true firmware pause and scene loops remain unavailable. Native schedules use a fixed offset and need review after timezone/DST changes. These limits do not affect the ordinary string-light controls.
+Device reports are separate from upload history and local previews. Full pixel readback is unproven. Two-picture animations split over two curtains and started from the Library, Favorites or Playlists are uploaded in step, so both curtains change pictures together (see STUDIO_GUIDE.md). Native font uploads, extra device storage, true firmware pause and scene loops remain unavailable. Native schedules use a fixed offset and need review after timezone/DST changes. These limits do not affect the ordinary string-light controls.
 
 For troubleshooting, close the phone app if it holds the Bluetooth connection and use the debug logging configuration below. If Studio is missing, check that HA loaded the integration and that the account is an administrator. For rollback, restore the backed-up integration folder and restart HA without deleting configured devices.
 
@@ -151,7 +161,7 @@ For troubleshooting, close the phone app if it holds the Bluetooth connection an
 1. Ensure the Hello Fairy lights are powered on and *not already connected to your phone app*
 2. Try power cycling the Hello Fairy lights
 3. Check that Bluetooth is enabled on your Home Assistant host or Bluetooth proxies
-4. Verify the device name starts with "Hello Fairy-" (in the logs)
+4. Verify the device name starts with "Hello Fairy-" (in the logs). If the device advertises no name, add it manually with **Add Integration**
 5. Try turning on logging and restarting Home Assistant:
 
 ```console
@@ -169,6 +179,13 @@ logger:
 1. Make sure the device is turned on before applying effects
 2. Some effects may take a moment to activate
 3. Try switching between color mode and effect mode
+
+### Light Flickering While Connected
+
+Some addressable LED strip controllers flicker or show random colors on the second half of the strip while Home Assistant holds the Bluetooth Low Energy connection open (and stop as soon as the integration is disabled/disconnected):
+
+1. Open **Settings → Devices & services → Hello Fairy Bluetooth Lights → Configure** on that device and set **Idle Bluetooth disconnect delay** to `3`–`10` seconds so Home Assistant disconnects cleanly after sending commands.
+2. If you use an onboard Bluetooth adapter on a Linux/SBC host, switching to an **ESPHome Bluetooth Proxy** (with `esp-idf`) can also provide cleaner BLE connection timing.
 
 ## Contributing
 

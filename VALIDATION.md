@@ -2,7 +2,22 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
-Candidate **2.1.0**, based on `v2.0.0` (`ef15c41`).
+Release **2.1.1**, based on `v2.1.0` (`9a212b7`).
+
+## Automated checks (2.1.1)
+
+- Ruff 0.15.14 lint (`ruff check --no-cache .`) and format (`ruff format --check --no-cache .`) pass locally on the combined 2.1.1 branch.
+- Prettier 3.6.2 formatting check (`npx prettier --end-of-line auto --check "custom_components/hello_fairy_ble/frontend/*.js" "tests/browser/*.cjs"`) passes locally.
+- 98 offline browser/helper workflow checks pass locally (`npm run test:browser` with Playwright): 27 Studio checks, 13 drawing-tool checks, 13 advanced library checks, six orientation checks, 10 movement-preview checks, 12 backup/layout/playback finishing checks, eight combined panel-layout/native/import-interlock checks, and nine native-control checks.
+- Home Assistant test suites (`tests/ha/`, Python 3.14 on HA 2026.9.3 and 2026.10.1) and `hassfest` run via GitHub Actions CI on PR #13.
+
+New 2.1.1 test coverage in `tests/ha/` exercises:
+- Command `0x0C` framing (`aa0c01SSCC`) with clamping (`0..100`), power-on settle before speed writes, unchanged `current_speed` on BLE write failure, unsolicited `0x0C` notification updates without granting `native.py` `scene_speed_supported`, `HelloFairySpeedNumber` metadata/icon/availability/zero-value/out-of-range guards, playlist stop ordering before speed writes, and coordinator data propagation across `set_speed`, `inspect_native`, and `set_native("scene_speed", ...)`.
+- Per-device **Idle Bluetooth disconnect delay** (`idle_disconnect_seconds`, `0..600`, default `0`): persistent link when `0`, automatic idle disconnect after delay and seamless reconnect on next command, timer reset across rapid commands, protection of active `_diy_transfer_client` transfers, explicit `disconnect()` timer cleanup, `HelloFairyOptionsFlow` bounds/persistence, coordinator wiring, and diagnostics reporting (`transport.idle_disconnect_seconds`).
+- In-step multi-curtain two-picture animation uploads (#14): synchronized packet order across curtains with one shared clock (`05`) and `GROUP_ALONE_PACKET` (`20`), canonical lock acquisition order, duplicate-curtain rejection, preflight and slot-limit refusal before any writes, no replay on link loss, and `StudioLibrary` fallback to sequential upload when unavailable.
+- Nameless curtain discovery in `config_flow.py` (#17): listing named curtains alongside unnamed curtains advertising a MAC-embedded `49535343-<mac>-9fafd205e455` service UUID (including `name=None`), ignoring unrelated ISSC devices, creating entries titled `Hello Fairy-XXXX`, and aborting with `no_devices_found` when no matching devices exist.
+
+Physical hardware confirmation: in-step two-curtain animation uploads were confirmed by @Blackdiamond5 on two `25025` / `4.7.2` curtains (`400 LEDs, 20x20, diy_type 3`) via an ESPHome Bluetooth proxy on Home Assistant 2026.7.4 (same wire sequence applied to 2.0.0); nameless curtain setup and control were confirmed by @dpetzel on Home Assistant via an ESPHome Bluetooth proxy (`Hello Fairy-1322`); universal `0x0C` speed slider behavior across non-curtain models (#12) and **Idle Bluetooth disconnect delay** on flickering strip hardware (#8) await reporter confirmation.
 
 ## Automated checks (2.1.0)
 
@@ -49,7 +64,9 @@ New rc4 and rc5 behavior has automated coverage and is covered by the subsequent
 
 The focused rc5 physical check is a single-curtain Energy music response after explicit capability inspection, described in STUDIO_GUIDE.md. Hardware timing, schedule persistence/execution and the additional rc4 library/playback behavior remain outside the existing rc3 confirmation. Existing rc3 hardware confirmation should not be discarded or re-labelled as untested.
 
-Unverified limits remain: other firmware/DIY types, direct adapters, extended-load radio reliability, cross-curtain phase alignment, pixel readback and future HA/ESPHome releases. These are separate from the user's successful test of the supported setup.
+Unverified limits remain: other firmware/DIY types, direct adapters, extended-load radio reliability, in-step uploads on 2.1.x hardware or beyond two curtains, pixel readback and future HA/ESPHome releases. These are separate from the user's successful test of the supported setup.
+
+In-step two-curtain animation uploads were confirmed by a contributor on two 400-LED 20×20 curtains behind one ESPHome Bluetooth proxy (Home Assistant 2026.7.4, the same wire sequence applied to 2.0.0): pictures in the right order and in step over several evenings of playlists, with an offset that is barely visible on some pictures. Automated tests cover the 2.1.x code.
 
 ## Reproducing checks
 
