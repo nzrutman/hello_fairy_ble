@@ -77,6 +77,66 @@ The integration includes the following preset effects in the light effects dropd
 - May Day
 - Snow Day
 
+### String patterns
+
+Single-row string lights that report DIY type 1 (for example model `M4`, firmware 3.1.2, 50 LEDs) can show
+your own multi-colour patterns, like the DIY patterns made in the Hello Fairy app.
+
+**Saved patterns appear as light effects.** Open **Settings → Devices & services → Hello Fairy → Configure**
+and choose *Add a pattern*. Give it a name, colours, a fill, a motion, speed and brightness. The name then
+appears in the light's effect list, so dashboards and automations use the normal action:
+
+```yaml
+action: light.turn_on
+target:
+  entity_id: light.hello_fairy_string
+data:
+  effect: Deck Candy Cane
+```
+
+**Colours** are comma-separated. Each one is a colour name (`red`, `gold`, `deepskyblue`, ...), `#RRGGBB`,
+`hNNN` (a hue in degrees), `white` or `off`. Add `*N` for N LEDs in a row: `red*5, white*5`. Each LED
+shows a fully saturated hue, white or off; there is no per-LED brightness. **Repeat** tiles the colours
+along the string; **stretch** spreads them over the whole string once. **Motion** is still, scroll
+forward, scroll backward, blink or breathe.
+While a pattern shows, the **Speed** slider changes its motion speed without uploading it again.
+
+**String Studio** (sidebar, administrators only) is a visual editor for these patterns. It shows one bulb per
+LED, wrapped onto several rows on narrow screens. Click a bulb or drag across several to paint them; **Select**
+marks a run of LEDs for **Repeat selection**, and **Pick colour** copies a bulb's colour. Other tools: fill,
+mirror (first half reflected onto the second), flip, shift left/right (wrapping), undo and redo. The colour
+picker offers only what the lights can show: a fully saturated hue, white or off. Choose a motion, speed and
+brightness, watch the animated preview (approximate), then **Send to lights** (this calls
+`set_string_pattern`). **Save as new** / **Update** / **Delete** edit the same named patterns as Configure,
+and any saved pattern can be loaded back into the editor. Patterns saved from the studio store every LED
+exactly (`h0*5, white*5, ...`, fill repeat). The studio uses the LED count the light reports; if HA hasn't
+talked to the light yet, set it by hand or press **Read from light**. Up to 500 LEDs.
+
+**Action `hello_fairy_ble.set_string_pattern`** uploads a pattern directly, by `colors` or by the name of a
+saved `pattern` (other fields override it). `save_as` also saves it under that name, which is a quick way to
+design patterns from Developer tools:
+
+```yaml
+action: hello_fairy_ble.set_string_pattern
+data:
+  address: "AA:BB:CC:DD:EE:FF"
+  colors: "red*3, white*3, green*3"
+  motion: forward
+  speed: 40
+  brightness: 100
+  save_as: Deck Candy Cane
+```
+
+How it works: the lights hold one DIY picture, the last one uploaded, and report scene 201 while it shows.
+No command recalls a saved pattern by number, so every pattern is uploaded in full (one or two Bluetooth
+packets, about 2-3 seconds) using the sequence hardware-tested on string lights by
+[vfxsoup/fairy-lights](https://github.com/vfxsoup/fairy-lights): `D0` clear, `D0` begin, `DA` pixels,
+a 1.2 s settle, `D0` commit, `D0` show with motion. Uploads need a connection that writes at least 65 bytes
+per packet (ESPHome proxies write 509). A failed upload is not retried.
+
+Changing brightness while a pattern from HA shows re-uploads it at the new brightness. A pattern made in the
+phone app can't be dimmed from HA (the preset command would replace it).
+
 ***
 
 # Technical Implementation

@@ -1,4 +1,5 @@
 DOMAIN = "hello_fairy_ble"
+CONF_PATTERNS = "patterns"
 DISCOVERY_NAMES = ("Hello Fairy-",)
 # Some curtains advertise no name, only a 49535343-<mac>-9fafd205e455 service UUID.
 DISCOVERY_SERVICE_UUID_PREFIX = "49535343-"

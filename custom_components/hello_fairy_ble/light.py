@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
+from bleak import BleakError
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_EFFECT,
@@ -15,6 +16,7 @@ from homeassistant.components.light import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -98,6 +100,8 @@ class HelloFairyLight(CoordinatorEntity[HelloFairyCoordinator], LightEntity):
     @property
     def effect(self) -> str | None:
         """Return current effect."""
+        if getattr(self.coordinator.data, "current_pattern", None):
+            return self.coordinator.data.current_pattern
         if self.coordinator.data.mode == 2 and self.coordinator.data.current_preset:
             # Find effect name by preset number
             preset_num = self.coordinator.data.current_preset
@@ -116,7 +120,17 @@ class HelloFairyLight(CoordinatorEntity[HelloFairyCoordinator], LightEntity):
             else None
         )
 
-        if ATTR_EFFECT in kwargs:
+        saved = getattr(self.coordinator, "saved_patterns", {})
+        if ATTR_EFFECT in kwargs and kwargs[ATTR_EFFECT] in saved:
+            try:
+                await self.coordinator.apply_saved_pattern(
+                    kwargs[ATTR_EFFECT], brightness=brightness_100
+                )
+            except ValueError as err:
+                raise ServiceValidationError(str(err)) from err
+            except (ConnectionError, TimeoutError, RuntimeError, BleakError) as err:
+                raise HomeAssistantError(str(err)) from err
+        elif ATTR_EFFECT in kwargs:
             effect_name = kwargs[ATTR_EFFECT]
             if effect_name not in EFFECT_PRESETS:
                 await self.coordinator.set_power(True)

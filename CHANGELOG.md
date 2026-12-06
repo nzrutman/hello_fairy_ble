@@ -2,6 +2,28 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
+## Unreleased
+
+- Add string-light patterns for single-row DIY type 1 string lights (e.g. model M4, firmware 3.1.2):
+  - New `hello_fairy_ble.set_string_pattern` action: colours as text (names, `#RRGGBB`, `hNNN` hues, `white`,
+    `off`, `*N` runs), repeat or stretch fill, motion (still, scroll forward/backward, blink, breathe), speed,
+    brightness, an optional `pattern` to show a saved one and `save_as` (admin only) to save it.
+  - Named patterns are kept in the entry options, edited from **Configure** and listed in the light's effect list.
+    **Configure** now opens a menu: **Bluetooth connection** (the idle disconnect delay) and the pattern steps.
+  - Uploads use the D0/DA sequence hardware-tested on strings by vfxsoup/fairy-lights. Changing brightness while
+    a pattern from HA shows re-uploads it instead of sending the preset command.
+  - String profiles report scene brightness in percent (it was divided by 10).
+  - A pattern upload sets the **Speed** entity to the pattern's speed. Moving the Speed slider (`0x0C`) while
+    a pattern shows changes its motion speed on the lights, and a later brightness re-upload keeps that speed.
+  - Saving patterns refreshes the effect list without dropping the BLE connection; changing the idle disconnect
+    delay still reloads the entry.
+- Add **String Studio**, an admin-only sidebar panel to paint string-light patterns LED by LED: drag painting,
+  saturated-hue/white/off colour picker, fill, repeat selection, mirror, flip, shift, undo/redo, motion,
+  speed, brightness, an animated preview, Send to lights (via `set_string_pattern`) and save/update/load/delete
+  of the named patterns kept in the entry options.
+- New admin websocket commands `hello_fairy_ble/strings/devices`, `.../patterns`, `.../save_pattern` and
+  `.../delete_pattern`. They never contact the lights.
+
 ## 2.1.1
 
 - Bump the integration, Studio header and browser module cache versions to 2.1.1.

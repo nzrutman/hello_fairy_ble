@@ -19,6 +19,11 @@ from homeassistant.helpers import device_registry as dr
 from .const import DOMAIN
 from .library import async_setup_library
 from .native_service import async_setup_native
+from .string_studio import (
+    async_register_string_panel,
+    async_remove_string_panel,
+    async_setup_string_studio,
+)
 
 VERSION = "2.1.1"
 PANEL_PATH = "hello-fairy-studio"
@@ -34,10 +39,12 @@ async def async_setup_studio(hass: HomeAssistant) -> None:
     await async_setup_native(hass)
     websocket_api.async_register_command(hass, websocket_studio_devices)
     websocket_api.async_register_command(hass, websocket_studio_read_status)
+    async_setup_string_studio(hass)
 
 
 async def async_register_studio_panel(hass: HomeAssistant) -> None:
-    """Register one integration panel regardless of the number of devices."""
+    """Register the integration panels once regardless of the number of devices."""
+    await async_register_string_panel(hass, STATIC_PATH, VERSION)
     if frontend.async_panel_exists(hass, PANEL_PATH):
         return
     await panel_custom.async_register_panel(
@@ -63,6 +70,7 @@ def async_remove_studio_if_unused(hass: HomeAssistant) -> None:
     ):
         return
     frontend.async_remove_panel(hass, PANEL_PATH, warn_if_unknown=False)
+    async_remove_string_panel(hass)
 
 
 def _studio_device_display_name(

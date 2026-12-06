@@ -18,9 +18,15 @@ from bleak import BleakError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 
-from .const import DOMAIN
+from .const import (
+    CONF_IDLE_DISCONNECT_SECONDS,
+    CONF_PATTERNS,
+    DEFAULT_IDLE_DISCONNECT_SECONDS,
+    DOMAIN,
+    EFFECT_PRESETS,
+)
 from .coordinator import HelloFairyCoordinator
 from .diy_controls import build_playback_commands
 from .pixel_protocol import (
@@ -32,6 +38,7 @@ from .pixel_protocol import (
     split_virtual_frame,
     validate_color_byte,
 )
+from .string_protocol import FILL_MODES, MAX_SAVED_PATTERNS, MOTIONS, StringPattern
 from .studio import async_register_studio_panel, async_remove_studio_if_unused, async_setup_studio
 
 _LOGGER = logging.getLogger(__name__)
@@ -95,6 +102,19 @@ PLAYBACK_SCHEMA = vol.Schema(
     }
 )
 TEST_PATTERN_SCHEMA = vol.Schema({vol.Required(ATTR_ADDRESS): cv.string})
+SERVICE_SET_STRING_PATTERN = "set_string_pattern"
+SET_STRING_PATTERN_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_ADDRESS): cv.string,
+        vol.Exclusive("colors", "source"): vol.Any(cv.string, list),
+        vol.Exclusive("pattern", "source"): cv.string,
+        vol.Optional("fill"): vol.In(FILL_MODES),
+        vol.Optional("motion"): vol.In(list(MOTIONS)),
+        vol.Optional("speed"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Optional("brightness"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Optional("save_as"): vol.All(cv.string, vol.Length(min=1, max=64)),
+    }
+)
 
 
 @dataclass
@@ -296,6 +316,50 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         await coordinator.set_frame(pixels)
 
     @_service_handler
+    async def handle_set_string_pattern(call: ServiceCall) -> None:
+        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+        overrides = {
+            key: call.data[key]
+            for key in ("fill", "motion", "speed", "brightness")
+            if key in call.data
+        }
+        name = call.data.get("pattern")
+        if name is not None:
+            if "save_as" in call.data:
+                raise ValueError("save_as needs colors, not a saved pattern")
+            if name not in coordinator.saved_patterns:
+                raise ValueError(f"No saved pattern named {name!r}")
+            base = dict(coordinator.saved_patterns[name])
+        elif "colors" in call.data:
+            base = {"colors": call.data["colors"]}
+            name = call.data.get("save_as")
+            if name is not None:
+                # Saving changes the config entry: same rights and checks as Configure.
+                if call.context.user_id is not None:
+                    user = await hass.auth.async_get_user(call.context.user_id)
+                    if user is None or not user.is_admin:
+                        raise Unauthorized(context=call.context)
+                if name in EFFECT_PRESETS:
+                    raise ValueError(f"{name!r} is a built-in effect name")
+                saved = coordinator.saved_patterns
+                if name not in saved and len(saved) >= MAX_SAVED_PATTERNS:
+                    raise ValueError(f"at most {MAX_SAVED_PATTERNS} patterns can be saved")
+        else:
+            raise ValueError("Give either colors or the name of a saved pattern")
+        base.update(overrides)
+        pattern = StringPattern.from_dict(base)
+        pattern.validate()
+        await _stop_playlist(hass)
+        await coordinator.set_string_pattern(pattern, name=name)
+        if "save_as" in call.data:
+            entry = coordinator.config_entry
+            patterns = dict(entry.options.get(CONF_PATTERNS, {}))
+            patterns[call.data["save_as"]] = pattern.as_dict()
+            hass.config_entries.async_update_entry(
+                entry, options={**entry.options, CONF_PATTERNS: patterns}
+            )
+
+    @_service_handler
     async def handle_refresh_status(call: ServiceCall) -> None:
         coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
         await coordinator.request_status()
@@ -323,6 +387,12 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_REFRESH_STATUS, handle_refresh_status, schema=ADDRESS_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SET_STRING_PATTERN,
+        handle_set_string_pattern,
+        schema=SET_STRING_PATTERN_SCHEMA,
     )
 
     hass.services.async_register(
@@ -369,6 +439,15 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
 
 
 async def _async_update_listener(hass: HomeAssistant, config_entry: ConfigEntry):
+    # Saved string patterns only change the effect list: refresh it without
+    # dropping the BLE connection. Connection options need a reload.
+    runtime = getattr(config_entry, "runtime_data", None)
+    if isinstance(runtime, RuntimeData) and (
+        runtime.coordinator.idle_disconnect_seconds
+        == config_entry.options.get(CONF_IDLE_DISCONNECT_SECONDS, DEFAULT_IDLE_DISCONNECT_SECONDS)
+    ):
+        runtime.coordinator.async_set_updated_data(await runtime.coordinator._async_update_data())
+        return
     await hass.config_entries.async_reload(config_entry.entry_id)
 
 
