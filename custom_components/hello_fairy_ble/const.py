@@ -19,6 +19,9 @@ MODE_COLOR = 0x01
 MODE_PRESET = 0x02
 
 CONF_IDLE_DISCONNECT_SECONDS = "idle_disconnect_seconds"
+# The device profile (model, firmware, LED layout) the light last reported, kept
+# across restarts so the Studio knows a device's type before HA talks to it.
+CONF_DEVICE_PROFILE = "device_profile"
 DEFAULT_IDLE_DISCONNECT_SECONDS = 0
 MAX_IDLE_DISCONNECT_SECONDS = 600
 

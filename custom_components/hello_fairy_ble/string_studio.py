@@ -54,17 +54,24 @@ def _entry_for_address(hass: HomeAssistant, address: str) -> ConfigEntry:
     raise ValueError("This light is not configured or loaded")
 
 
+def device_profile(coordinator: Any) -> dict | None:
+    """The profile read on this connection, else the one remembered from an earlier read."""
+    return (coordinator.studio_snapshot or {}).get("device_info") or getattr(
+        coordinator, "stored_profile", None
+    )
+
+
 def reported_led_count(coordinator: Any) -> int | None:
     """LED count of a string light, as the light reported it (None for other devices)."""
-    info = (coordinator.studio_snapshot or {}).get("device_info")
+    info = device_profile(coordinator)
     if is_string_profile(info):
         return info["led_count"]
     return None
 
 
 def device_kind(coordinator: Any) -> str:
-    """Which Studio editor a device uses: "string", "curtain", or "unknown" (not read yet)."""
-    info = (coordinator.studio_snapshot or {}).get("device_info")
+    """Which Studio editor a device uses: "string", "curtain", or "unknown" (never read)."""
+    info = device_profile(coordinator)
     if not info:
         return "unknown"
     return "string" if is_string_profile(info) else "curtain"

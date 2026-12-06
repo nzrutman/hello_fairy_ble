@@ -337,3 +337,12 @@ async def test_one_studio_panel_with_hidden_strings_alias(hass):
     assert "initial_kind" not in main.config
     studio.async_remove_studio_if_unused(hass)
     assert not any(path.startswith("hello-fairy") for path in hass.data[frontend.DATA_PANELS])
+
+
+async def test_studio_devices_use_the_remembered_profile_before_a_read(hass, hass_ws_client):
+    entry = await _setup(hass, info=None)
+    entry.runtime_data.coordinator.stored_profile = M4_INFO
+    client = await hass_ws_client(hass)
+    device = (await _ws(client, type="hello_fairy_ble/studio/devices"))["result"]["curtains"][0]
+    assert device["kind"] == "string"
+    assert device["led_count"] == 50

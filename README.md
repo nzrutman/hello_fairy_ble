@@ -103,9 +103,10 @@ While a pattern shows, the **Speed** slider changes its motion speed without upl
 
 **Hello Fairy Studio** (sidebar, administrators only) is the visual editor for these patterns, the same
 panel that edits curtains. Pick a string light under **Your Hello Fairy devices** and the string editor opens;
-pick curtains and the curtain editor opens. HA learns a light's type the first time it talks to it after a
-restart; until then a chosen light opens neither editor. The panel shows **Identifying device…** and reads the
-type itself when the light is in Bluetooth range (**Read device type** retries; it changes nothing on the light). The old `/hello-fairy-strings` address still works
+pick curtains and the curtain editor opens. HA learns a light's type the first time it talks to it and
+remembers it across restarts. Until a newly added light has been read, choosing it opens neither editor: the
+panel shows **Identifying device…** and reads the type itself when the light is in Bluetooth range (**Read device
+type** retries; it changes nothing on the light). The old `/hello-fairy-strings` address still works
 and opens the panel with a string light selected.
 
 The string editor shows one bulb per LED, wrapped onto several rows on narrow screens. Click a bulb or drag

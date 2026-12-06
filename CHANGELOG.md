@@ -22,9 +22,10 @@
   a string light opens the new string-light editor, which paints patterns LED by LED: drag painting,
   saturated-hue/white/off colour picker, fill, repeat selection, mirror, flip, shift, undo/redo, motion,
   speed, brightness, a preview, Send to lights (via `set_string_pattern`) and save/update/load/delete of the
-  named patterns kept in the entry options. A chosen device whose type isn't read yet (after a restart) opens
-  neither editor: the panel shows **Identifying device…**, reads the type itself when the light is discoverable,
-  then opens the editor it needs; saved curtain layouts are kept.
+  named patterns kept in the entry options. A chosen device whose type has never been read opens neither editor:
+  the panel shows **Identifying device…**, reads the type itself when the light is discoverable, then opens the
+  editor it needs. The reported device profile is kept in the config entry (`device_profile`) so the type is
+  known after a restart, and is replaced when a later read reports a different one.
   `/hello-fairy-strings` is a hidden alias that opens the panel with a string light selected.
 - `hello_fairy_ble/studio/devices` now reports each device's `kind` (`curtain`, `string` or `unknown`),
   `led_count` and `current_pattern`. New admin websocket commands `hello_fairy_ble/strings/patterns`,

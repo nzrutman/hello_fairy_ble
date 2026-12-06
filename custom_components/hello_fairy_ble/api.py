@@ -226,6 +226,7 @@ class HelloFairyAPI(NativeControls):
         connection_pool: HelloFairyConnectionPool | None = None,
         ble_device_callback: Callable[[], BLEDevice | None] | None = None,
         idle_disconnect_seconds: float = DEFAULT_IDLE_DISCONNECT_SECONDS,
+        device_info_callback: Callable[[dict], None] | None = None,
     ) -> None:
         """Initialize Hello Fairy API.
 
@@ -235,7 +236,9 @@ class HelloFairyAPI(NativeControls):
             connection_pool: Optional shared BLE connection slot pool
             ble_device_callback: Optional callback returning the best connectable BLEDevice
             idle_disconnect_seconds: Seconds of inactivity before closing BLE link (0 disables)
+            device_info_callback: Called with each device profile the light reports
         """
+        self._device_info_callback = device_info_callback
         self._ble_device = ble_device
         self._ble_device_callback = ble_device_callback
         self._client: BleakClient | None = None
@@ -670,6 +673,8 @@ class HelloFairyAPI(NativeControls):
             self._native_extensions = decode_extensions(raw)
             self._info_client = self._client
             self._info_event.set()
+            if self._device_info_callback is not None:
+                self._device_info_callback(dict(info))
             return
         info = self._device_info or {}
         curtain_units = self._info_client is self._client and (

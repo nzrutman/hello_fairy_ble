@@ -21,6 +21,7 @@ from .api import (
     set_two_picture_animations_in_step,
 )
 from .const import (
+    CONF_DEVICE_PROFILE,
     CONF_IDLE_DISCONNECT_SECONDS,
     CONF_PATTERNS,
     DEFAULT_IDLE_DISCONNECT_SECONDS,
@@ -73,6 +74,7 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
             idle_disconnect_seconds=config_entry.options.get(
                 CONF_IDLE_DISCONNECT_SECONDS, DEFAULT_IDLE_DISCONNECT_SECONDS
             ),
+            device_info_callback=self._async_device_info_read,
         )
 
         # Initialize DataUpdateCoordinator
@@ -112,6 +114,22 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         """Handle the Hello Fairy device becoming available."""
         self._api.set_ble_device(service_info.device)
         self.hass.async_create_task(self.async_request_refresh())
+
+    @callback
+    def _async_device_info_read(self, info: dict) -> None:
+        """Remember the profile the light reported, if it is new or changed."""
+        entry = self.config_entry
+        if entry.data.get(CONF_DEVICE_PROFILE) == info:
+            return
+        self.hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_DEVICE_PROFILE: info}
+        )
+
+    @property
+    def stored_profile(self) -> dict | None:
+        """The profile the light reported before (possibly in an earlier HA run)."""
+        profile = self.config_entry.data.get(CONF_DEVICE_PROFILE)
+        return dict(profile) if isinstance(profile, dict) else None
 
     @callback
     def _async_push_data(self) -> None:
