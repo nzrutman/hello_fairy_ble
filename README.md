@@ -56,7 +56,7 @@ Once configured, your Hello Fairy lights will appear as a light entity in Home A
 - **Preset**: There is also a separate numerical control to select any of the full range of effects by number
 - **Speed**: A numerical slider (0–100) to adjust preset animation speed (command `0x0C`)
 - **Refresh status**: A diagnostic button entity (and `hello_fairy_ble.refresh_status` action) lets you explicitly request current device status (`AA 01 00 AB`) without startup or background polling
-- **Idle Bluetooth disconnect delay**: Per-device **Configure** option (`0–600` seconds, default `0` to stay connected) that closes the BLE connection after commands finish for strips sensitive to persistent BLE connections or to free the link for the phone app
+- **Idle Bluetooth disconnect delay**: Per-device **Configure** option (`0–600` seconds, default `0` to stay connected) that closes the BLE connection after commands finish for strips sensitive to persistent BLE connections or to free the link for the phone app. Also recommended when using an ESPHome Bluetooth proxy (see **Device Not Discovered**)
 
 ### Available Effects
 
@@ -160,9 +160,10 @@ For troubleshooting, close the phone app if it holds the Bluetooth connection an
 
 1. Ensure the Hello Fairy lights are powered on and *not already connected to your phone app*
 2. Try power cycling the Hello Fairy lights
-3. Check that Bluetooth is enabled on your Home Assistant host or Bluetooth proxies
-4. Verify the device name starts with "Hello Fairy-" (in the logs). If the device advertises no name, add it manually with **Add Integration**
-5. Try turning on logging and restarting Home Assistant:
+3. If you use an ESPHome Bluetooth proxy, it can be left holding the connection after Home Assistant restarts, so the lights stop advertising. Reload the proxy under **Settings → Devices & services → ESPHome** (or power cycle the lights), then set **Idle Bluetooth disconnect delay** to a few seconds so it doesn't happen again
+4. Check that Bluetooth is enabled on your Home Assistant host or Bluetooth proxies
+5. Verify the device name starts with "Hello Fairy-" (in the logs). If the device advertises no name, add it manually with **Add Integration**
+6. Try turning on logging and restarting Home Assistant:
 
 ```console
 logger:
