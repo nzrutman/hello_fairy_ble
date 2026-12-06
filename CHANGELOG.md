@@ -13,6 +13,8 @@
   - Uploads use the D0/DA sequence hardware-tested on strings by vfxsoup/fairy-lights. Changing brightness while
     a pattern from HA shows re-uploads it instead of sending the preset command.
   - String profiles report scene brightness in percent (it was divided by 10).
+  - A pattern upload sets the **Speed** entity to the pattern's speed. Moving the Speed slider (`0x0C`) while
+    a pattern shows changes its motion speed on the lights, and a later brightness re-upload keeps that speed.
   - Saving patterns refreshes the effect list without dropping the BLE connection; changing the idle disconnect
     delay still reloads the entry.
 - Add **String Studio**, an admin-only sidebar panel to paint string-light patterns LED by LED: drag painting,

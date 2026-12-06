@@ -99,6 +99,7 @@ data:
 shows a fully saturated hue, white or off; there is no per-LED brightness. **Repeat** tiles the colours
 along the string; **stretch** spreads them over the whole string once. **Motion** is still, scroll
 forward, scroll backward, blink or breathe.
+While a pattern shows, the **Speed** slider changes its motion speed without uploading it again.
 
 **String Studio** (sidebar, administrators only) is a visual editor for these patterns. It shows one bulb per
 LED, wrapped onto several rows on narrow screens. Click a bulb or drag across several to paint them; **Select**

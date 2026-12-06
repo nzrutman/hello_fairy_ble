@@ -23,6 +23,7 @@ import logging
 import time
 import weakref
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from typing import Any
 
 import bleak_retry_connector
@@ -872,6 +873,16 @@ class HelloFairyAPI(NativeControls):
 
         # Update state immediately (command 0x0C does not emit a 4-byte ACK)
         self.current_speed = speed
+        # 0x0C also sets the motion speed of a showing DIY string pattern; keep the
+        # stored pattern in step so a later brightness re-upload keeps this speed.
+        last = self._last_string_pattern
+        if (
+            last is not None
+            and self.current_pattern == last[0]
+            and self.mode == MODE_PRESET
+            and self.current_preset == STORED_PICTURE_SCENE
+        ):
+            self._last_string_pattern = (last[0], replace(last[1], speed=speed))
         self._update_callback()
 
     async def set_effect(self, effect_name: str, *, brightness: int | None = None):
@@ -1390,6 +1401,7 @@ class HelloFairyAPI(NativeControls):
             self.mode = MODE_PRESET
             self.current_preset = STORED_PICTURE_SCENE
             self.brightness = pattern.brightness
+            self.current_speed = pattern.speed
             self.color = None
             self.hsv = None
             self.current_pattern = name
