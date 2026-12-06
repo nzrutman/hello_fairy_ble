@@ -13,7 +13,7 @@ const html = `<!doctype html><meta name="viewport" content="width=device-width,i
 import '/panel.js';window.panel=document.querySelector('hello-fairy-studio-panel');window.writes=[];window.requests=[];
 window.state={designs:[],playlist:{items:[],loop:false},playlists:[],favorites:[],orientations:{},status:{state:'stopped',message:'Stopped'}};
 panel.hass={user:{id:'admin'},services:{hello_fairy_ble:{set_frame:{},set_two_picture_animation:{},set_diy_playback:{}}},
-callWS:async r=>{requests.push(r);if(r.type.endsWith('/devices'))return {curtains:[{address:'AA:BB:CC:DD:EE:01',name:'Xmas-Curtains-04 (Hello Fairy-0A4BPPPP)',discovered:true,snapshot:{}}]};
+callWS:async r=>{requests.push(r);if(r.type.endsWith('/devices'))return {curtains:[{address:'AA:BB:CC:DD:EE:01',name:'Xmas-Curtains-04 (Hello Fairy-0A4BPPPP)',discovered:true,kind:'curtain',snapshot:{}}]};
 if(r.action==='save_orientation'){const {address,...correction}=r.payload;state.orientations[address]=correction;}return structuredClone(state);},
 callService:async(...args)=>writes.push(args)};
 </script>`;

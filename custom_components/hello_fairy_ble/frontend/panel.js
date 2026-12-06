@@ -30,9 +30,14 @@ export class HelloFairyStudioPanel extends HTMLElement {
     this._loading = false;
     this._orientations = {};
     this._savingOrientation = false;
-    // What the editor area shows: "curtain" (the selected curtains) or "string".
+    // What the picker chose: "curtain" (the selected curtains), "string", or
+    // "unknown" (a device whose type isn't read yet). The editor only opens once
+    // every chosen device has reported its type.
     this._kind = null;
     this._stringAddress = null;
+    this._unknownAddress = null;
+    // Devices this page has already tried to identify on its own.
+    this._autoTried = new Set();
   }
   connectedCallback() {
     this._render();
@@ -60,9 +65,9 @@ export class HelloFairyStudioPanel extends HTMLElement {
   _render() {
     if (this._$) return;
     this.shadowRoot.innerHTML = `<style>
-      :host{display:block;height:100%;background:var(--primary-background-color,#eef2f4);color:var(--primary-text-color,#172536);font:14px/1.5 var(--paper-font-body1_-_font-family,system-ui,sans-serif)}*{box-sizing:border-box}.page{height:100%;overflow:auto}.bar{display:flex;align-items:center;gap:14px;height:64px;padding:0 24px;background:var(--app-header-background-color,var(--primary-color,#087f73));color:var(--app-header-text-color,#fff)}h1{font-size:20px;font-weight:500;margin:0}.bar small{margin-left:auto}main{max-width:1120px;margin:auto;padding:24px}.layout{background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#dce5e7);border-radius:14px;padding:14px 18px;margin-bottom:18px}summary{font-weight:600;cursor:pointer;min-height:28px}.help{color:var(--secondary-text-color,#526373);font-size:13px;margin:8px 0 12px}.devices{display:grid;gap:8px}.device{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--divider-color,#dce5e7);padding:7px 0}label{display:flex;align-items:center;gap:8px;flex:1;min-width:180px;min-height:44px}input{width:20px;height:20px}button{font:inherit;min-height:44px;padding:7px 12px;border-radius:8px;color:inherit;background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#dce5e7);cursor:pointer}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #3998df;outline-offset:2px}.orientation-row{gap:10px 16px}.orientation-name{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}.orientation-controls{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}.orientation-field{flex:0 0 auto;min-width:0;white-space:nowrap}.orientation-field select{font:inherit;min-height:36px;padding:4px 8px;border-radius:8px;color:inherit;background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#dce5e7)}.position{font-size:12px;color:var(--secondary-text-color,#526373)}.move{display:flex;gap:6px}#refresh{margin-top:12px}.notice{color:var(--error-color,#b42318);font-size:13px}a{color:var(--primary-color,#087f73)}.empty{padding:24px;background:var(--card-background-color,#fff);border-radius:14px}.menu{color:inherit;background:transparent;border:0;font-size:24px;padding:0 8px}[hidden]{display:none!important}.group{font-weight:600;margin:10px 0 0}.group label{font-weight:600}.identify{min-height:36px;padding:4px 10px}#connection{margin:8px 0 18px;color:var(--secondary-text-color,#526373)}
+      :host{display:block;height:100%;background:var(--primary-background-color,#eef2f4);color:var(--primary-text-color,#172536);font:14px/1.5 var(--paper-font-body1_-_font-family,system-ui,sans-serif)}*{box-sizing:border-box}.page{height:100%;overflow:auto}.bar{display:flex;align-items:center;gap:14px;height:64px;padding:0 24px;background:var(--app-header-background-color,var(--primary-color,#087f73));color:var(--app-header-text-color,#fff)}h1{font-size:20px;font-weight:500;margin:0}.bar small{margin-left:auto}main{max-width:1120px;margin:auto;padding:24px}.layout{background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#dce5e7);border-radius:14px;padding:14px 18px;margin-bottom:18px}summary{font-weight:600;cursor:pointer;min-height:28px}.help{color:var(--secondary-text-color,#526373);font-size:13px;margin:8px 0 12px}.devices{display:grid;gap:8px}.device{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--divider-color,#dce5e7);padding:7px 0}label{display:flex;align-items:center;gap:8px;flex:1;min-width:180px;min-height:44px}input{width:20px;height:20px}button{font:inherit;min-height:44px;padding:7px 12px;border-radius:8px;color:inherit;background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#dce5e7);cursor:pointer}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #3998df;outline-offset:2px}.orientation-row{gap:10px 16px}.orientation-name{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}.orientation-controls{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}.orientation-field{flex:0 0 auto;min-width:0;white-space:nowrap}.orientation-field select{font:inherit;min-height:36px;padding:4px 8px;border-radius:8px;color:inherit;background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#dce5e7)}.position{font-size:12px;color:var(--secondary-text-color,#526373)}.move{display:flex;gap:6px}#refresh{margin-top:12px}.notice{color:var(--error-color,#b42318);font-size:13px}a{color:var(--primary-color,#087f73)}.empty{padding:24px;background:var(--card-background-color,#fff);border-radius:14px}.menu{color:inherit;background:transparent;border:0;font-size:24px;padding:0 8px}[hidden]{display:none!important}.group{font-weight:600;margin:10px 0 0}.group label{font-weight:600}.identify{min-height:36px;padding:4px 10px}#identifying h2{font-size:16px;margin:0}#connection{margin:8px 0 18px;color:var(--secondary-text-color,#526373)}
       @media(max-width:600px){main{padding:12px}.bar{padding:0 12px}.bar small{display:none}.layout{padding:12px}.move button{padding:7px 10px}}
-    </style><div class="page"><header class="bar"><button id="menu" class="menu" aria-label="Open sidebar" hidden>☰</button><h1>Hello Fairy Studio</h1><small>Hello Fairy · 2.1.1</small></header><main><details class="layout"><summary id="summary">Your Hello Fairy devices</summary><p class="help">Pick what to edit. The editor below follows your choice. Curtains: tick the curtains to use together; their numbered order is left to right, and changing it starts a blank canvas. String lights: pick one.</p><div id="devices" class="devices"></div><button id="refresh">Refresh devices</button><div id="orientation-settings"></div><p class="help">To add another light, use <a href="/config/integrations">Settings → Devices &amp; services</a> and add Hello Fairy Bluetooth Lights.</p><div id="layout-message" class="notice" role="alert"></div></details><div id="connection" role="status" aria-live="polite">Finding your Hello Fairy devices…</div><div id="curtain-area"><hello-fairy-device-status id="device-status"></hello-fairy-device-status><hello-fairy-native-controls id="native-controls"></hello-fairy-native-controls><div id="editor"></div><hello-fairy-design-library id="library"></hello-fairy-design-library></div><hello-fairy-string-editor id="string-editor" hidden></hello-fairy-string-editor></main></div>`;
+    </style><div class="page"><header class="bar"><button id="menu" class="menu" aria-label="Open sidebar" hidden>☰</button><h1>Hello Fairy Studio</h1><small>Hello Fairy · 2.1.1</small></header><main><details class="layout"><summary id="summary">Your Hello Fairy devices</summary><p class="help">Pick what to edit. The editor below follows your choice. Curtains: tick the curtains to use together; their numbered order is left to right, and changing it starts a blank canvas. String lights: pick one.</p><div id="devices" class="devices"></div><button id="refresh">Refresh devices</button><div id="orientation-settings"></div><p class="help">To add another light, use <a href="/config/integrations">Settings → Devices &amp; services</a> and add Hello Fairy Bluetooth Lights.</p><div id="layout-message" class="notice" role="alert"></div></details><div id="connection" role="status" aria-live="polite">Finding your Hello Fairy devices…</div><section id="identifying" class="layout" hidden aria-labelledby="identifying-title"><h2 id="identifying-title">Identifying device…</h2><p class="help">The editor opens once the light reports whether it is a curtain or a string light. Reading the type changes nothing on the light.</p><div id="identify-devices" class="devices"></div><div id="identify-message" class="help" role="status" aria-live="polite"></div></section><div id="curtain-area"><hello-fairy-device-status id="device-status"></hello-fairy-device-status><hello-fairy-native-controls id="native-controls"></hello-fairy-native-controls><div id="editor"></div><hello-fairy-design-library id="library"></hello-fairy-design-library></div><hello-fairy-string-editor id="string-editor" hidden></hello-fairy-string-editor></main></div>`;
     this._$ = (id) => this.shadowRoot.getElementById(id);
     this._$("refresh").onclick = () => this._load();
     this._$("menu").hidden = !this._narrow;
@@ -98,8 +103,24 @@ export class HelloFairyStudioPanel extends HTMLElement {
   _kindKey() {
     return `hello_fairy_ble.studio.editing.${this._hass?.user?.id || "user"}`;
   }
+  /** Curtains, plus devices not identified yet (so saved layouts survive a restart). */
   _curtains() {
     return this._devices.filter((d) => d.kind !== "string");
+  }
+  _kindOf(address) {
+    return this._devices.find((d) => d.address === address)?.kind;
+  }
+  /** Chosen devices whose type isn't known yet: no editor is shown until they are. */
+  _pending() {
+    const chosen =
+      this._kind === "string"
+        ? [this._stringAddress]
+        : this._kind === "unknown"
+          ? [this._unknownAddress]
+          : this._kind === "curtain"
+            ? this._selected
+            : [];
+    return chosen.filter((a) => a && this._kindOf(a) === "unknown");
   }
   _strings() {
     return this._devices.filter((d) => d.kind === "string");
@@ -119,9 +140,12 @@ export class HelloFairyStudioPanel extends HTMLElement {
       ? this._kind
       : this._initialKind || saved.kind || null;
     const address = this._stringAddress || saved.string;
-    this._stringAddress = strings.some((d) => d.address === address)
-      ? address
-      : strings[0]?.address || null;
+    // A remembered string light may not be identified yet after a restart.
+    const kind = this._kindOf(address);
+    this._stringAddress =
+      kind === "string" || kind === "unknown"
+        ? address
+        : strings[0]?.address || null;
     if (wanted === "string" && this._stringAddress) return "string";
     if (this._selected.length || !this._stringAddress) return "curtain";
     return "string";
@@ -178,8 +202,17 @@ export class HelloFairyStudioPanel extends HTMLElement {
       ).filter((a) => curtains.some((d) => d.address === a));
       this._selected = next.length
         ? next
-        : curtains.slice(0, 1).map((d) => d.address);
-      this._kind = this._chooseKind();
+        : [
+            ...curtains.filter((d) => d.kind === "curtain"),
+            ...curtains.filter((d) => d.kind !== "curtain"),
+          ]
+            .slice(0, 1)
+            .map((d) => d.address);
+      this._kind =
+        this._loaded && this._kind === "unknown"
+          ? "unknown"
+          : this._chooseKind();
+      this._resolveKind();
       this._loaded = true;
       this._remember();
       this._showLayout();
@@ -191,17 +224,69 @@ export class HelloFairyStudioPanel extends HTMLElement {
       this._loading = false;
       this._updateBusy();
     }
+    this._autoIdentify();
+  }
+  /** Once devices report their type, move each choice to the editor it needs. */
+  _resolveKind() {
+    if (this._kind === "unknown") {
+      const kind = this._kindOf(this._unknownAddress);
+      if (kind === "string") {
+        this._kind = "string";
+        this._stringAddress = this._unknownAddress;
+      } else if (kind === "curtain") {
+        this._kind = "curtain";
+        this._selected = [this._unknownAddress];
+      } else if (!kind) {
+        this._kind = this._chooseKind();
+      }
+    }
+    if (
+      this._kind === "string" &&
+      this._kindOf(this._stringAddress) === "curtain"
+    ) {
+      this._kind = "curtain";
+      this._selected = [this._stringAddress];
+      this._stringAddress = this._strings()[0]?.address || null;
+    }
+    if (this._kind === "curtain") {
+      // A device in the layout turned out to be a string light: it leaves the layout.
+      const strings = this._selected.filter(
+        (a) => this._kindOf(a) === "string",
+      );
+      this._selected = this._selected.filter(
+        (a) => this._kindOf(a) && this._kindOf(a) !== "string",
+      );
+      if (!this._selected.length && (strings[0] || this._stringAddress)) {
+        this._kind = "string";
+        this._stringAddress = strings[0] || this._stringAddress;
+      }
+    }
+  }
+  /** Read the type of chosen, discoverable devices once per page load. */
+  _autoIdentify() {
+    if (this._isBusy() || this._loading) return;
+    const address = this._pending().find(
+      (a) =>
+        !this._autoTried.has(a) &&
+        this._devices.find((d) => d.address === a)?.discovered,
+    );
+    if (!address) return;
+    this._autoTried.add(address);
+    this._identify(address);
   }
   _showLayout() {
     const strings = this._strings();
     const curtains = this._curtains();
-    const both = strings.length > 0 && curtains.length > 0;
+    const both =
+      strings.length > 0 && curtains.some((d) => d.kind === "curtain");
     const stringLight = strings.find((d) => d.address === this._stringAddress);
     const names = this._selected.map(
       (a) => this._devices.find((d) => d.address === a)?.name || a,
     );
-    this._$("summary").textContent =
-      this._kind === "string" && stringLight
+    const pending = this._pending();
+    this._$("summary").textContent = pending.length
+      ? `Identifying: ${pending.map((a) => this._devices.find((d) => d.address === a)?.name || a).join(", ")}`
+      : this._kind === "string" && stringLight
         ? `Editing string light: ${stringLight.name}`
         : names.length
           ? `Display layout: ${names.join(" → ")}`
@@ -212,9 +297,11 @@ export class HelloFairyStudioPanel extends HTMLElement {
       this._pickerShown = true;
     }
     // Selected curtains are listed in their physical order, followed by unused devices.
+    const known = curtains.filter((d) => d.kind === "curtain");
+    const unknown = curtains.filter((d) => d.kind !== "curtain");
     const order = [
-      ...this._selected,
-      ...curtains
+      ...this._selected.filter((a) => this._kindOf(a) === "curtain"),
+      ...known
         .filter((d) => !this._selected.includes(d.address))
         .map((d) => d.address),
     ];
@@ -223,18 +310,12 @@ export class HelloFairyStudioPanel extends HTMLElement {
         const d = this._devices.find((d) => d.address === address),
           i = this._selected.indexOf(address);
         const note =
-          d.kind === "unknown"
-            ? ` <span class="position">· ${d.discovered ? "type not read yet" : "waiting for Bluetooth discovery"}</span>`
-            : d.snapshot?.device_info && !d.snapshot.diy_supported
-              ? ' <span class="position">· DIY unavailable for this device type</span>'
-              : !d.discovered
-                ? ' <span class="position">· waiting for Bluetooth discovery</span>'
-                : "";
-        const identify =
-          d.kind === "unknown" && d.discovered
-            ? `<button class="identify" data-identify="${escape(address)}" title="Asks the light for its type. Changes nothing on the light.">Read device type</button>`
-            : "";
-        return `<div class="device"><label><input type="checkbox" data-address="${escape(address)}" ${i >= 0 && this._kind === "curtain" ? "checked" : ""}><span>${escape(d.name)}${note}</span></label>${identify}${i >= 0 && this._kind === "curtain" ? `<span class="position">${i + 1}${i === 0 ? " · leftmost" : ""}</span><div class="move"><button data-move="-1" data-address="${escape(address)}" aria-label="Move ${escape(d.name)} left" ${i === 0 ? "disabled" : ""}>←</button><button data-move="1" data-address="${escape(address)}" aria-label="Move ${escape(d.name)} right" ${i === this._selected.length - 1 ? "disabled" : ""}>→</button></div>` : ""}</div>`;
+          d.snapshot?.device_info && !d.snapshot.diy_supported
+            ? ' <span class="position">· DIY unavailable for this device type</span>'
+            : !d.discovered
+              ? ' <span class="position">· waiting for Bluetooth discovery</span>'
+              : "";
+        return `<div class="device"><label><input type="checkbox" data-address="${escape(address)}" ${i >= 0 && this._kind === "curtain" ? "checked" : ""}><span>${escape(d.name)}${note}</span></label>${i >= 0 && this._kind === "curtain" ? `<span class="position">${i + 1}${i === 0 ? " · leftmost" : ""}</span><div class="move"><button data-move="-1" data-address="${escape(address)}" aria-label="Move ${escape(d.name)} left" ${i === 0 ? "disabled" : ""}>←</button><button data-move="1" data-address="${escape(address)}" aria-label="Move ${escape(d.name)} right" ${i === this._selected.length - 1 ? "disabled" : ""}>→</button></div>` : ""}</div>`;
       })
       .join("");
     const stringRows = strings
@@ -243,12 +324,21 @@ export class HelloFairyStudioPanel extends HTMLElement {
           `<div class="device"><label><input type="radio" name="editing" data-string="${escape(d.address)}" ${this._kind === "string" && d.address === this._stringAddress ? "checked" : ""}><span>${escape(d.name)} <span class="position">· ${d.led_count ? `${d.led_count} LEDs` : "string light"}${d.current_pattern ? ` · showing “${escape(d.current_pattern)}”` : ""}</span></span></label></div>`,
       )
       .join("");
+    const unknownRows = unknown
+      .map(
+        (d) =>
+          `<div class="device"><label><input type="radio" name="editing" data-unknown="${escape(d.address)}" ${pending.includes(d.address) ? "checked" : ""}><span>${escape(d.name)} <span class="position">· ${d.discovered ? "type not read yet" : "waiting for Bluetooth discovery"}</span></span></label>${this._identifyButton(d)}</div>`,
+      )
+      .join("");
     this._$("devices").innerHTML =
-      (curtains.length
-        ? `${both ? `<div class="group"><label><input type="radio" name="editing" data-kind="curtain" ${this._kind === "curtain" ? "checked" : ""}>Curtains</label></div>` : ""}${curtainRows}`
+      (known.length
+        ? `${both ? `<div class="group"><label><input type="radio" name="editing" data-kind="curtain" ${this._kind === "curtain" && !pending.length ? "checked" : ""}>Curtains</label></div>` : ""}${curtainRows}`
         : "") +
       (strings.length
         ? `<div class="group">String lights</div>${stringRows}`
+        : "") +
+      (unknown.length
+        ? `<div class="group">Not identified yet</div>${unknownRows}`
         : "");
     for (const checkbox of this.shadowRoot.querySelectorAll(
       "input[data-address]",
@@ -280,7 +370,7 @@ export class HelloFairyStudioPanel extends HTMLElement {
       curtainRadio.onchange = () => {
         const layout = this._selected.length
           ? this._selected
-          : curtains.slice(0, 1).map((d) => d.address);
+          : known.slice(0, 1).map((d) => d.address);
         if (!this._setKind("curtain", layout)) this._showLayout();
       };
     for (const radio of this.shadowRoot.querySelectorAll("[data-string]"))
@@ -288,14 +378,39 @@ export class HelloFairyStudioPanel extends HTMLElement {
         if (!this._setKind("string", null, radio.dataset.string))
           this._showLayout();
       };
-    for (const b of this.shadowRoot.querySelectorAll("[data-identify]"))
-      b.onclick = () => this._identify(b.dataset.identify);
+    for (const radio of this.shadowRoot.querySelectorAll("[data-unknown]"))
+      radio.onchange = () => {
+        if (!this._setKind("unknown", null, radio.dataset.unknown))
+          this._showLayout();
+      };
+    this._bindIdentify();
     this._showOrientations();
     this._updateBusy();
+  }
+  _identifyButton(d) {
+    return d.discovered
+      ? `<button class="identify" data-identify="${escape(d.address)}" title="Asks the light for its type. Changes nothing on the light.">Read device type</button>`
+      : "";
+  }
+  _bindIdentify() {
+    for (const b of this.shadowRoot.querySelectorAll("[data-identify]"))
+      b.onclick = () => this._identify(b.dataset.identify);
   }
   /** Switch the editor area; returns false when it can't switch right now. */
   _setKind(kind, layout = null, address = null) {
     if (this._isBusy()) return false;
+    if (kind === "unknown") {
+      if (this._kindOf(address) !== "unknown") return false;
+      this._unknownAddress = address;
+      this._kind = "unknown";
+      this._remember();
+      this._showLayout();
+      this._showEditor();
+      // Picking the device is a request to identify it, even after a failed try.
+      this._autoTried.delete(address);
+      this._autoIdentify();
+      return true;
+    }
     if (kind === "string") {
       const light = this._strings().find((d) => d.address === address);
       if (!light || !this._$("string-editor").setLight(light)) return false;
@@ -322,17 +437,23 @@ export class HelloFairyStudioPanel extends HTMLElement {
     if (this._isBusy()) return;
     this._identifying = true;
     this._updateBusy();
-    this._$("layout-message").textContent = "Asking the light for its type…";
+    const name =
+      this._devices.find((d) => d.address === address)?.name || address;
+    const say = (text) => {
+      this._$("layout-message").textContent = text;
+      this._$("identify-message").textContent = text;
+    };
+    say(`Asking ${name} for its type…`);
     try {
       await this._hass.callWS({
         type: "hello_fairy_ble/studio/read_status",
         address,
       });
-      this._$("layout-message").textContent =
-        "Device type read. Nothing on the light was changed.";
+      say(`${name}: device type read. Nothing on the light was changed.`);
     } catch (e) {
-      this._$("layout-message").textContent =
-        `The light could not be read: ${e.message || String(e)}`;
+      say(
+        `${name} could not be read: ${e.message || String(e)}. Check that it is powered and in Bluetooth range, then press Read device type.`,
+      );
     } finally {
       this._identifying = false;
       await this._load();
@@ -407,6 +528,27 @@ export class HelloFairyStudioPanel extends HTMLElement {
   }
   /** Show the editor for what the picker chose; the other one keeps its state. */
   _showEditor() {
+    const pending = this._pending();
+    this._$("identifying").hidden = !pending.length;
+    if (pending.length) {
+      // Neither editor until the chosen devices report their type.
+      this._$("curtain-area").hidden = true;
+      this._$("string-editor").hidden = true;
+      this._$("identify-devices").innerHTML = pending
+        .map((a) => {
+          const d = this._devices.find((d) => d.address === a);
+          return `<div class="device"><span>${escape(d.name)} <span class="position">· ${d.discovered ? "type not read yet" : "waiting for Bluetooth discovery"}</span></span>${d.discovered ? this._identifyButton(d) : '<button class="identify" data-recheck title="Looks again for lights Home Assistant has discovered.">Check again</button>'}</div>`;
+        })
+        .join("");
+      this._bindIdentify();
+      for (const b of this.shadowRoot.querySelectorAll("[data-recheck]"))
+        b.onclick = () => this._load();
+      this._$("connection").textContent = "";
+      this._showOrientations();
+      this._updateBusy();
+      return;
+    }
+    this._$("identify-message").textContent = "";
     const strings = this._kind === "string";
     this._$("curtain-area").hidden = strings;
     this._$("string-editor").hidden = !strings;
@@ -474,7 +616,9 @@ export class HelloFairyStudioPanel extends HTMLElement {
   _showOrientations() {
     if (!this._$) return;
     this._$("orientation-settings").innerHTML =
-      this._selected.length && this._kind !== "string"
+      this._selected.length &&
+      this._kind === "curtain" &&
+      !this._pending().length
         ? `<p class="help"><strong>Installation corrections</strong> are saved in Home Assistant per curtain. They apply to future Studio uploads, favorites, playlists, messages and clocks. The canvas stays in artwork coordinates. Native movement directions are not remapped.</p>${this._selected
             .map((address) => {
               const name =
@@ -548,7 +692,7 @@ export class HelloFairyStudioPanel extends HTMLElement {
     for (const input of this.shadowRoot.querySelectorAll("[data-orientation]"))
       input.disabled = Boolean(busy || this._$("library").running);
     for (const input of this.shadowRoot.querySelectorAll(
-      "input[data-address], input[name=editing], [data-identify]",
+      "input[data-address], input[name=editing], [data-identify], [data-recheck]",
     ))
       input.disabled = Boolean(busy);
     for (const b of this.shadowRoot.querySelectorAll("[data-move]")) {

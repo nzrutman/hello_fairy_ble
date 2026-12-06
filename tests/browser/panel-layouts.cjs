@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "../..");
 const assets = path.join(root, "custom_components/hello_fairy_ble/frontend");
 const html = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}</style><hello-fairy-studio-panel></hello-fairy-studio-panel><script type="module">
 import '/panel.js';window.panel=document.querySelector('hello-fairy-studio-panel');window.writes=[];window.wsRequests=[];window.deferNative=false;window.releaseNative=null;
-window.devices=[{name:'Left curtain',address:'AA:BB:CC:DD:EE:01',discovered:true,snapshot:{}},{name:'Right curtain',address:'AA:BB:CC:DD:EE:02',discovered:true,snapshot:{}}];
+window.devices=[{name:'Left curtain',address:'AA:BB:CC:DD:EE:01',discovered:true,kind:'curtain',snapshot:{}},{name:'Right curtain',address:'AA:BB:CC:DD:EE:02',discovered:true,kind:'curtain',snapshot:{}}];
 window.library={designs:[],playlist:{items:[],loop:false},playlists:[],favorites:[],orientations:{},layouts:[{id:'one',name:'One curtain',addresses:['AA:BB:CC:DD:EE:01']},{id:'two',name:'Both curtains',addresses:['AA:BB:CC:DD:EE:01','AA:BB:CC:DD:EE:02']}],status:{state:'stopped',message:'Stopped'}};
 panel.hass={user:{id:'admin'},services:{hello_fairy_ble:{set_frame:{},set_two_picture_animation:{},set_diy_playback:{}}},callWS:async r=>{wsRequests.push(structuredClone(r));if(r.type.endsWith('/native')){if(deferNative)await new Promise(resolve=>window.releaseNative=resolve);return {native:{profile_verified:true}};}return r.type.endsWith('/devices')?{curtains:devices}:structuredClone(library);},callService:async(...args)=>writes.push(args)};
 </script>`;
