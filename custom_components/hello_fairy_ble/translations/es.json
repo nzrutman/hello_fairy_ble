@@ -22,11 +22,53 @@
         "step": {
             "init": {
                 "title": "Opciones del dispositivo Hello Fairy",
+                "description": "Opciones de la conexión Bluetooth y patrones con nombre para guirnaldas de luces. Cada patrón aparece en la lista de efectos de la luz.",
+                "menu_options": {
+                    "connection": "Conexión Bluetooth",
+                    "add_pattern": "Añadir un patrón",
+                    "edit_pattern": "Editar un patrón",
+                    "delete_pattern": "Eliminar patrones"
+                }
+            },
+            "connection": {
+                "title": "Conexión Bluetooth",
                 "description": "Establece un retraso de desconexión Bluetooth por inactividad (en segundos) para cerrar la conexión BLE después de enviar comandos. 0 mantiene la conexión abierta (predeterminado). Valores como 3–10 segundos pueden evitar el parpadeo en tiras LED causado por mantener la conexión BLE activa.",
                 "data": {
                     "idle_disconnect_seconds": "Retraso de desconexión Bluetooth por inactividad (segundos)"
                 }
+            },
+            "edit_pattern": {
+                "title": "Editar un patrón",
+                "data": {
+                    "name": "Patrón"
+                }
+            },
+            "delete_pattern": {
+                "title": "Eliminar patrones",
+                "data": {
+                    "name": "Patrones a eliminar"
+                }
+            },
+            "pattern": {
+                "title": "Patrón de guirnalda",
+                "description": "Los colores se separan con comas. Cada uno es un nombre (red, gold, ...), #RRGGBB, hNNN para un tono en grados, white u off, seguido opcionalmente de *N para N LED seguidos, p. ej. `red*5, white*5`. Cada LED muestra un tono totalmente saturado, blanco o apagado. Repetir coloca los colores uno tras otro a lo largo de la guirnalda; Estirar los reparte una vez por toda la guirnalda. {error}",
+                "data": {
+                    "name": "Nombre",
+                    "colors": "Colores",
+                    "fill": "Relleno",
+                    "motion": "Movimiento",
+                    "speed": "Velocidad",
+                    "brightness": "Brillo"
+                }
             }
+        },
+        "error": {
+            "name_required": "Introduce un nombre.",
+            "name_is_builtin": "Ese nombre es un efecto integrado.",
+            "name_exists": "Ya existe un patrón con ese nombre.",
+            "invalid_pattern": "No se pudo leer el patrón.",
+            "name_too_long": "Los nombres de patrón tienen un máximo de {max_length} caracteres.",
+            "too_many_patterns": "Se pueden guardar como máximo {max_patterns} patrones. Elimina uno primero."
         }
     },
     "entity": {
@@ -38,6 +80,23 @@
         "number": {
             "speed": {
                 "name": "Velocidad"
+            }
+        }
+    },
+    "selector": {
+        "fill": {
+            "options": {
+                "repeat": "Repetir",
+                "stretch": "Estirar"
+            }
+        },
+        "motion": {
+            "options": {
+                "still": "Fijo",
+                "forward": "Desplazar hacia delante",
+                "backward": "Desplazar hacia atrás",
+                "blink": "Parpadear",
+                "breathe": "Respirar"
             }
         }
     }

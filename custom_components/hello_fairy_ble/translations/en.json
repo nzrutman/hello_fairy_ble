@@ -22,11 +22,53 @@
         "step": {
             "init": {
                 "title": "Hello Fairy device options",
+                "description": "Bluetooth connection options, and named patterns for string lights. Each pattern appears in the light's effect list.",
+                "menu_options": {
+                    "connection": "Bluetooth connection",
+                    "add_pattern": "Add a pattern",
+                    "edit_pattern": "Edit a pattern",
+                    "delete_pattern": "Delete patterns"
+                }
+            },
+            "connection": {
+                "title": "Bluetooth connection",
                 "description": "Set an idle Bluetooth disconnect delay (in seconds) to close the BLE connection after commands finish. Set to 0 to stay connected (default). Values like 3–10 seconds can eliminate LED strip flickering caused by persistent BLE connection polling and allow concurrent phone app/remote use.",
                 "data": {
                     "idle_disconnect_seconds": "Idle Bluetooth disconnect delay (seconds)"
                 }
+            },
+            "edit_pattern": {
+                "title": "Edit a pattern",
+                "data": {
+                    "name": "Pattern"
+                }
+            },
+            "delete_pattern": {
+                "title": "Delete patterns",
+                "data": {
+                    "name": "Patterns to delete"
+                }
+            },
+            "pattern": {
+                "title": "String pattern",
+                "description": "Colours are separated by commas. Each is a name (red, gold, ...), #RRGGBB, hNNN for a hue in degrees, white or off, optionally followed by *N for N LEDs in a row, e.g. `red*5, white*5`. Each LED shows a fully saturated hue, white or off. Repeat tiles the colours along the string; stretch spreads them over the whole string once. {error}",
+                "data": {
+                    "name": "Name",
+                    "colors": "Colours",
+                    "fill": "Fill",
+                    "motion": "Motion",
+                    "speed": "Speed",
+                    "brightness": "Brightness"
+                }
             }
+        },
+        "error": {
+            "name_required": "Enter a name.",
+            "name_is_builtin": "That name is a built-in effect.",
+            "name_exists": "A pattern with that name already exists.",
+            "invalid_pattern": "The pattern could not be read.",
+            "name_too_long": "Pattern names are limited to {max_length} characters.",
+            "too_many_patterns": "At most {max_patterns} patterns can be saved. Delete one first."
         }
     },
     "entity": {
@@ -41,6 +83,23 @@
             },
             "speed": {
                 "name": "Speed"
+            }
+        }
+    },
+    "selector": {
+        "fill": {
+            "options": {
+                "repeat": "Repeat",
+                "stretch": "Stretch"
+            }
+        },
+        "motion": {
+            "options": {
+                "still": "Still",
+                "forward": "Scroll forward",
+                "backward": "Scroll backward",
+                "blink": "Blink",
+                "breathe": "Breathe"
             }
         }
     }

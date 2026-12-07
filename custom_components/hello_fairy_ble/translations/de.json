@@ -22,11 +22,53 @@
         "step": {
             "init": {
                 "title": "Hello Fairy Geräteoptionen",
+                "description": "Bluetooth-Verbindungsoptionen und benannte Muster für Lichterketten. Jedes Muster erscheint in der Effektliste des Lichts.",
+                "menu_options": {
+                    "connection": "Bluetooth-Verbindung",
+                    "add_pattern": "Muster hinzufügen",
+                    "edit_pattern": "Muster bearbeiten",
+                    "delete_pattern": "Muster löschen"
+                }
+            },
+            "connection": {
+                "title": "Bluetooth-Verbindung",
                 "description": "Legen Sie eine Inaktivitätsverzögerung für die Bluetooth-Trennung (in Sekunden) fest, um die BLE-Verbindung nach Befehlen zu schließen. 0 lässt die Verbindung dauerhaft geöffnet (Standard). Werte wie 3–10 Sekunden können LED-Streifen-Flackern durch dauerhafte BLE-Verbindungspakete beheben.",
                 "data": {
                     "idle_disconnect_seconds": "Verzögerung bis zur Bluetooth-Trennung bei Inaktivität (Sekunden)"
                 }
+            },
+            "edit_pattern": {
+                "title": "Muster bearbeiten",
+                "data": {
+                    "name": "Muster"
+                }
+            },
+            "delete_pattern": {
+                "title": "Muster löschen",
+                "data": {
+                    "name": "Zu löschende Muster"
+                }
+            },
+            "pattern": {
+                "title": "Lichterketten-Muster",
+                "description": "Farben werden durch Kommas getrennt. Jede Farbe ist ein Name (red, gold, ...), #RRGGBB, hNNN für einen Farbton in Grad, white oder off, optional gefolgt von *N für N LEDs hintereinander, z. B. `red*5, white*5`. Jede LED zeigt einen voll gesättigten Farbton, Weiß oder Aus. Wiederholen reiht die Farben entlang der Kette aneinander; Strecken verteilt sie einmal über die ganze Kette. {error}",
+                "data": {
+                    "name": "Name",
+                    "colors": "Farben",
+                    "fill": "Füllung",
+                    "motion": "Bewegung",
+                    "speed": "Geschwindigkeit",
+                    "brightness": "Helligkeit"
+                }
             }
+        },
+        "error": {
+            "name_required": "Geben Sie einen Namen ein.",
+            "name_is_builtin": "Dieser Name ist ein eingebauter Effekt.",
+            "name_exists": "Ein Muster mit diesem Namen existiert bereits.",
+            "invalid_pattern": "Das Muster konnte nicht gelesen werden.",
+            "name_too_long": "Musternamen sind auf {max_length} Zeichen begrenzt.",
+            "too_many_patterns": "Es können höchstens {max_patterns} Muster gespeichert werden. Löschen Sie zuerst eines."
         }
     },
     "entity": {
@@ -38,6 +80,23 @@
         "number": {
             "speed": {
                 "name": "Geschwindigkeit"
+            }
+        }
+    },
+    "selector": {
+        "fill": {
+            "options": {
+                "repeat": "Wiederholen",
+                "stretch": "Strecken"
+            }
+        },
+        "motion": {
+            "options": {
+                "still": "Stehend",
+                "forward": "Vorwärts laufen",
+                "backward": "Rückwärts laufen",
+                "blink": "Blinken",
+                "breathe": "Atmen"
             }
         }
     }

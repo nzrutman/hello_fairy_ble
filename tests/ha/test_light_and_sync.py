@@ -434,8 +434,13 @@ async def test_options_flow_idle_disconnect_wires_coordinator_and_diagnostics(ha
     entry.add_to_hass(hass)
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["type"] is FlowResultType.FORM
+    assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "init"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], user_input={"next_step_id": "connection"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "connection"
 
     with pytest.raises(InvalidData):
         await hass.config_entries.options.async_configure(

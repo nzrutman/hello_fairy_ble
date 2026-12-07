@@ -23,6 +23,7 @@ import logging
 import time
 import weakref
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from typing import Any
 
 import bleak_retry_connector
@@ -59,6 +60,14 @@ from .pixel_protocol import (
     rgb_to_pixel_byte,
     row_major_frame_to_updates,
     validate_color_byte,
+)
+from .string_protocol import (
+    MIN_PIXELS_PER_PACKET,
+    STORED_PICTURE_SCENE,
+    StringPattern,
+    build_upload_sequence,
+    is_string_profile,
+    pixels_per_packet,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -217,6 +226,7 @@ class HelloFairyAPI(NativeControls):
         connection_pool: HelloFairyConnectionPool | None = None,
         ble_device_callback: Callable[[], BLEDevice | None] | None = None,
         idle_disconnect_seconds: float = DEFAULT_IDLE_DISCONNECT_SECONDS,
+        device_info_callback: Callable[[dict], None] | None = None,
     ) -> None:
         """Initialize Hello Fairy API.
 
@@ -226,7 +236,9 @@ class HelloFairyAPI(NativeControls):
             connection_pool: Optional shared BLE connection slot pool
             ble_device_callback: Optional callback returning the best connectable BLEDevice
             idle_disconnect_seconds: Seconds of inactivity before closing BLE link (0 disables)
+            device_info_callback: Called with each device profile the light reports
         """
+        self._device_info_callback = device_info_callback
         self._ble_device = ble_device
         self._ble_device_callback = ble_device_callback
         self._client: BleakClient | None = None
@@ -277,6 +289,12 @@ class HelloFairyAPI(NativeControls):
         self.current_speed: int | None = None
         self.mode: int | None = None  # 1=color, 2=preset, 3=music
         self.available_effects = list(EFFECT_PRESETS.keys())
+        # Name of the saved string pattern HA last uploaded, while it is still showing.
+        self.current_pattern: str | None = None
+        # Last string pattern HA uploaded (for brightness changes while it shows).
+        self._last_string_pattern: tuple[str | None, StringPattern] | None = None
+        # True while the DIY picture on a string light is the one HA last uploaded.
+        self._ha_owns_string_pattern = False
 
     @property
     def address(self):
@@ -655,6 +673,8 @@ class HelloFairyAPI(NativeControls):
             self._native_extensions = decode_extensions(raw)
             self._info_client = self._client
             self._info_event.set()
+            if self._device_info_callback is not None:
+                self._device_info_callback(dict(info))
             return
         info = self._device_info or {}
         curtain_units = self._info_client is self._client and (
@@ -663,9 +683,11 @@ class HelloFairyAPI(NativeControls):
             info.get("rows"),
             info.get("diy_type"),
         ) == (400, 20, 20, 3)
+        string_units = self._info_client is self._client and is_string_profile(info)
         # Preserve legacy device scaling unless this exact link reported the
-        # known curtain profile. Studio and the HA entity share this decoder.
-        report = decode_status(raw, scene_divisor=1 if curtain_units else 10)
+        # known curtain profile or a single-row DIY type 1 string. Both report
+        # scene brightness in percent. Studio and the HA entity share this decoder.
+        report = decode_status(raw, scene_divisor=1 if curtain_units or string_units else 10)
         if report is None:
             return
         music = decode_music_status(raw)
@@ -698,6 +720,9 @@ class HelloFairyAPI(NativeControls):
             self.hsv = None
         else:
             self.current_preset = None
+        if self.mode != MODE_PRESET or self.current_preset != STORED_PICTURE_SCENE:
+            # Remote, app or preset replaced the DIY picture HA uploaded.
+            self._release_string_pattern()
         self._update_callback()
 
     async def set_power(self, state: bool):
@@ -718,6 +743,11 @@ class HelloFairyAPI(NativeControls):
             self.hsv = None
             self.current_preset = None
             self.mode = None
+
+    def _release_string_pattern(self) -> None:
+        """Something other than HA's string pattern upload now controls the lights."""
+        self.current_pattern = None
+        self._ha_owns_string_pattern = False
 
     async def set_color_hsv(self, h: int, s: int, v: int):
         """Set color using HSV values.
@@ -756,6 +786,7 @@ class HelloFairyAPI(NativeControls):
         self.mode = MODE_COLOR
         self._in_draw_mode = False
         self.current_preset = None
+        self._release_string_pattern()
         # Convert HSV to RGB for Home Assistant
         r, g, b = colorsys.hsv_to_rgb(h / 360, s / 100, v / 100)
         self.color = (int(r * 255), int(g * 255), int(b * 255))
@@ -780,7 +811,31 @@ class HelloFairyAPI(NativeControls):
             return
 
         brightness = max(0, min(100, brightness))
-        if self.mode == MODE_PRESET and self.current_preset is not None:
+        if (
+            self.mode == MODE_PRESET
+            and self.current_preset == STORED_PICTURE_SCENE
+            and await self._is_string_light()
+        ):
+            # A DIY picture is showing on a string light; the preset command would
+            # replace it, so re-upload HA's own pattern at the new brightness.
+            last = self._last_string_pattern
+            if last is None or not self._ha_owns_string_pattern:
+                raise RuntimeError(
+                    "A custom pattern from the Hello Fairy app is showing; its brightness "
+                    "can only be changed from the app or remote"
+                )
+            name, pattern = last
+            await self.set_string_pattern(
+                StringPattern(
+                    colors=pattern.colors,
+                    fill=pattern.fill,
+                    motion=pattern.motion,
+                    speed=pattern.speed,
+                    brightness=brightness,
+                ),
+                name=name,
+            )
+        elif self.mode == MODE_PRESET and self.current_preset is not None:
             await self.set_preset(self.current_preset, brightness=brightness)
         elif self.hsv:
             # Update current color with new brightness
@@ -789,6 +844,21 @@ class HelloFairyAPI(NativeControls):
         else:
             # If no color set, use white
             await self.set_color_hsv(0, 0, brightness)
+
+    async def _is_string_light(self) -> bool:
+        """Whether this is a string light, reading the device type if this link hasn't yet.
+
+        Curtains showing a Studio picture also report scene 201; only string lights
+        need their DIY picture re-uploaded instead of the preset command.
+        """
+        if self._device_info is None:
+            try:
+                async with self._command_lock:
+                    await self._ensure_connected()
+                    await self._read_device_info_locked()
+            except (RuntimeError, BleakError, TimeoutError, ConnectionError) as err:
+                _LOGGER.debug("Device type unknown for %s: %s", self.address, err)
+        return is_string_profile(self._device_info)
 
     async def set_preset(self, preset: int, *, brightness: int | None = None):
         """Set preset effect (1-58)."""
@@ -822,6 +892,7 @@ class HelloFairyAPI(NativeControls):
         # Clear color state when in preset mode
         self.color = None
         self.hsv = None
+        self._release_string_pattern()
 
     async def set_speed(self, speed: int) -> None:
         """Set preset speed (0-100)."""
@@ -836,11 +907,22 @@ class HelloFairyAPI(NativeControls):
 
         # Update state immediately (command 0x0C does not emit a 4-byte ACK)
         self.current_speed = speed
+        # 0x0C also sets the motion speed of a showing DIY string pattern; keep the
+        # stored pattern in step so a later brightness re-upload keeps this speed.
+        last = self._last_string_pattern
+        if (
+            last is not None
+            and self._ha_owns_string_pattern
+            and self.mode == MODE_PRESET
+            and self.current_preset == STORED_PICTURE_SCENE
+        ):
+            self._last_string_pattern = (last[0], replace(last[1], speed=speed))
         self._update_callback()
 
     async def set_effect(self, effect_name: str, *, brightness: int | None = None):
         """Set effect by name."""
         if effect_name in EFFECT_PRESETS:
+            # set_preset also releases a string pattern HA uploaded.
             await self.set_preset(EFFECT_PRESETS[effect_name], brightness=brightness)
         else:
             _LOGGER.warning("Unknown effect: %s", effect_name)
@@ -1266,6 +1348,113 @@ class HelloFairyAPI(NativeControls):
                 "sent_at": dt_util.utcnow().isoformat(),
                 "source": "last_command",
             }
+
+    # ------------------------------------------------------------------
+    # String lights (single row, DIY type 1): full-pattern upload
+    # ------------------------------------------------------------------
+
+    async def _verify_string_device_locked(self) -> dict:
+        await self._ensure_connected()
+        await self._read_device_info_locked()
+        info = self._device_info or {}
+        if not is_string_profile(info):
+            reported = (
+                f"model={info.get('model')}, firmware={info.get('firmware')}, "
+                f"led_count={info.get('led_count')}, rows={info.get('rows')}, "
+                f"diy_type={info.get('diy_type')}"
+            )
+            raise RuntimeError(
+                "String patterns need a device-reported single-row DIY type 1 light "
+                f"(device reported {reported}); standard light controls remain available"
+            )
+        return info
+
+    async def _string_packet_capacity_locked(self) -> int:
+        """Pixels per DA write on the current link; refuses tiny packets."""
+        assert self._client is not None
+        await self._acquire_real_mtu_locked()
+        char = self._client.services.get_characteristic(COMMAND_CHARACTERISTIC_UUID)
+        if char is None or "write-without-response" not in char.properties:
+            raise RuntimeError("String pattern blocked: command characteristic unavailable")
+        try:
+            capacity = char.max_write_without_response_size
+        except (AttributeError, NotImplementedError) as err:
+            raise RuntimeError(
+                "String pattern blocked: write capacity of this connection is unknown"
+            ) from err
+        if not isinstance(capacity, int):
+            raise RuntimeError(
+                "String pattern blocked: write capacity of this connection is unknown"
+            )
+        per = pixels_per_packet(capacity)
+        _LOGGER.debug("String pattern write capacity=%s pixels_per_packet=%s", capacity, per)
+        if per < MIN_PIXELS_PER_PACKET:
+            raise RuntimeError(
+                f"String pattern blocked: this connection writes only {capacity} bytes "
+                f"({per} pixels per packet); at least {MIN_PIXELS_PER_PACKET} are needed. "
+                "Reconnect through an ESPHome proxy that negotiates a larger MTU."
+            )
+        return per
+
+    async def set_string_pattern(self, pattern: StringPattern, *, name: str | None = None) -> dict:
+        """Upload and show one complete pattern on a string light; no automatic replay."""
+        pattern.validate()
+        async with self._command_lock:
+            info = await self._verify_string_device_locked()
+            led_count = info["led_count"]
+            pixels = pattern.pixels(led_count)
+            per = await self._string_packet_capacity_locked()
+            steps = build_upload_sequence(
+                pixels,
+                motion=pattern.motion,
+                speed=pattern.speed,
+                brightness=pattern.brightness,
+                per_packet=per,
+            )
+            assert self._client is not None
+            self._diy_transfer_client = self._client
+            stage = "power"
+            try:
+                if not self.state:
+                    await self._write_packet_locked(bytes.fromhex("aa020101ae"), expect_ack=True)
+                    self.state = True
+                    await asyncio.sleep(0.15)
+                for stage, packet, wait in steps:
+                    await self._write_packet_locked(packet)
+                    await asyncio.sleep(wait)
+            except BaseException:
+                self._release_string_pattern()
+                _LOGGER.warning(
+                    "String pattern upload aborted at %s; the lights may show a partial "
+                    "pattern. Not retried automatically.",
+                    stage,
+                )
+                raise
+            finally:
+                self._diy_transfer_client = None
+                self._in_draw_mode = False
+            self.mode = MODE_PRESET
+            self.current_preset = STORED_PICTURE_SCENE
+            self.brightness = pattern.brightness
+            self.current_speed = pattern.speed
+            self.color = None
+            self.hsv = None
+            self.current_pattern = name
+            self._last_string_pattern = (name, pattern)
+            self._ha_owns_string_pattern = True
+            self._last_upload = {
+                "kind": "string_pattern",
+                "name": name,
+                # Studio's status panel renders frames; 1-row frames are listed only.
+                "frames": [pixels],
+                "motion": pattern.motion,
+                "speed": pattern.speed,
+                "brightness": pattern.brightness,
+                "sent_at": dt_util.utcnow().isoformat(),
+                "source": "last_upload",
+            }
+        self._update_callback()
+        return {"led_count": led_count, "packets": sum(s[0].startswith("DA") for s in steps)}
 
     def get_available_effects(self) -> list:
         """Get list of available effects."""

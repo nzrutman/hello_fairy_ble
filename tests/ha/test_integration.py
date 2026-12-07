@@ -297,3 +297,59 @@ async def test_valid_service_stops_playlist_before_manual_write(hass, hass_stora
             assert not library.active
         finally:
             await library.stop()
+
+
+async def test_device_profile_is_remembered_across_restarts(hass, entry):
+    from custom_components.hello_fairy_ble.const import CONF_DEVICE_PROFILE
+    from custom_components.hello_fairy_ble.string_studio import device_kind, reported_led_count
+
+    from .conftest import INFO_PACKET
+    from .test_string_patterns import M4_INFO_PACKET, M4_PROFILE
+
+    with (
+        patch(
+            "custom_components.hello_fairy_ble.coordinator.bluetooth.async_ble_device_from_address",
+            return_value=None,
+        ),
+        patch(
+            "custom_components.hello_fairy_ble.coordinator.bluetooth.async_register_callback",
+            return_value=Mock(),
+        ),
+    ):
+        coordinator = HelloFairyCoordinator(hass, entry)
+        assert device_kind(coordinator) == "unknown"  # never read
+        await coordinator._api._handle_notification(None, bytearray(M4_INFO_PACKET))
+        assert entry.data[CONF_DEVICE_PROFILE] == M4_PROFILE
+        assert entry.data["address"] == ADDRESS  # the rest of the entry is kept
+
+        # The same profile again does not rewrite the entry.
+        with patch.object(hass.config_entries, "async_update_entry") as update:
+            await coordinator._api._handle_notification(None, bytearray(M4_INFO_PACKET))
+            update.assert_not_called()
+        await coordinator.async_shutdown()
+
+        # After a restart nothing has been read on the new link, but the type is known.
+        restarted = HelloFairyCoordinator(hass, entry)
+        assert restarted.studio_snapshot["device_info"] is None
+        assert device_kind(restarted) == "string"
+        assert reported_led_count(restarted) == 50
+
+        # A read that finds a different profile replaces the stored one.
+        await restarted._api._handle_notification(None, bytearray(INFO_PACKET))
+        assert entry.data[CONF_DEVICE_PROFILE]["led_count"] == 400
+        assert device_kind(restarted) == "curtain"
+        assert reported_led_count(restarted) is None
+        await restarted.async_shutdown()
+
+
+async def test_stored_profile_change_does_not_reload_the_entry(hass, entry):
+    coordinator = SimpleNamespace(
+        idle_disconnect_seconds=0,
+        _async_update_data=AsyncMock(return_value="data"),
+        async_set_updated_data=Mock(),
+    )
+    entry.runtime_data = integration.RuntimeData(coordinator, Mock())
+    with patch.object(hass.config_entries, "async_reload", AsyncMock()) as reload:
+        await integration._async_update_listener(hass, entry)
+    reload.assert_not_awaited()
+    coordinator.async_set_updated_data.assert_called_once_with("data")

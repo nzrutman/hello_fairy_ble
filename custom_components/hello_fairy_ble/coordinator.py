@@ -21,10 +21,13 @@ from .api import (
     set_two_picture_animations_in_step,
 )
 from .const import (
+    CONF_DEVICE_PROFILE,
     CONF_IDLE_DISCONNECT_SECONDS,
+    CONF_PATTERNS,
     DEFAULT_IDLE_DISCONNECT_SECONDS,
     DOMAIN,
 )
+from .string_protocol import StringPattern
 
 _LOGGER = logging.getLogger(__name__)
 CONNECTION_POOL_KEY: HassKey[HelloFairyConnectionPool] = HassKey(f"{DOMAIN}_connection_pool")
@@ -42,6 +45,7 @@ class HelloFairyApiData:
     current_speed: int | None = None
     mode: int | None = None  # 1=color, 2=preset, 3=music
     available_effects: list[str] | None = None
+    current_pattern: str | None = None  # saved string pattern HA last showed
 
 
 class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
@@ -70,6 +74,7 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
             idle_disconnect_seconds=config_entry.options.get(
                 CONF_IDLE_DISCONNECT_SECONDS, DEFAULT_IDLE_DISCONNECT_SECONDS
             ),
+            device_info_callback=self._async_device_info_read,
         )
 
         # Initialize DataUpdateCoordinator
@@ -111,6 +116,22 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         self.hass.async_create_task(self.async_request_refresh())
 
     @callback
+    def _async_device_info_read(self, info: dict) -> None:
+        """Remember the profile the light reported, if it is new or changed."""
+        entry = self.config_entry
+        if entry.data.get(CONF_DEVICE_PROFILE) == info:
+            return
+        self.hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_DEVICE_PROFILE: info}
+        )
+
+    @property
+    def stored_profile(self) -> dict | None:
+        """The profile the light reported before (possibly in an earlier HA run)."""
+        profile = self.config_entry.data.get(CONF_DEVICE_PROFILE)
+        return dict(profile) if isinstance(profile, dict) else None
+
+    @callback
     def _async_push_data(self) -> None:
         """Handle pushed data from device notifications."""
         # This callback is triggered when the device pushes new data
@@ -124,7 +145,8 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
                 current_preset=self._api.current_preset,
                 current_speed=self._api.current_speed,
                 mode=self._api.mode,
-                available_effects=self._api.available_effects,
+                available_effects=self._effect_names(),
+                current_pattern=self._api.current_pattern,
             )
         )
 
@@ -139,8 +161,45 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
             current_preset=self._api.current_preset,
             current_speed=self._api.current_speed,
             mode=self._api.mode,
-            available_effects=self._api.available_effects,
+            available_effects=self._effect_names(),
+            current_pattern=self._api.current_pattern,
         )
+
+    @property
+    def idle_disconnect_seconds(self) -> float:
+        """Idle disconnect delay the BLE connection was set up with."""
+        return self._api.idle_disconnect_seconds
+
+    @property
+    def saved_patterns(self) -> dict[str, dict]:
+        """Named string patterns kept in this entry's options (edited in Configure)."""
+        return dict(self.config_entry.options.get(CONF_PATTERNS, {}))
+
+    def _effect_names(self) -> list[str]:
+        names = list(self._api.available_effects)
+        names += [name for name in self.saved_patterns if name not in names]
+        return names
+
+    async def set_string_pattern(self, pattern: StringPattern, *, name: str | None = None) -> dict:
+        result = await self._api.set_string_pattern(pattern, name=name)
+        self._async_push_data()
+        return result
+
+    async def apply_saved_pattern(self, name: str, *, brightness: int | None = None) -> dict:
+        try:
+            data = self.saved_patterns[name]
+        except KeyError as err:
+            raise ValueError(f"No saved pattern named {name!r}") from err
+        pattern = StringPattern.from_dict(data)
+        if brightness is not None:
+            pattern = StringPattern(
+                colors=pattern.colors,
+                fill=pattern.fill,
+                motion=pattern.motion,
+                speed=pattern.speed,
+                brightness=brightness,
+            )
+        return await self.set_string_pattern(pattern, name=name)
 
     async def set_power(self, state: bool):
         """Set power state."""
