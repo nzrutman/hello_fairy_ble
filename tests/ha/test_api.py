@@ -82,12 +82,14 @@ async def test_unsupported_device_never_gets_diy_or_power(api, client, changes):
 
 
 async def test_fresh_capability_query_is_read_only(api, client):
+    api._info_client = None
     await api._verify_diy_device_locked()
-    assert client.write_gatt_char.await_args.args[1] == bytes.fromhex("aa0000aa")
+    assert client.write_gatt_char.await_args.args[1] == bytes.fromhex("aa0000bb")
     assert api._device_info == CAPABILITIES
 
 
 async def test_capabilities_missing_fail_before_diy(api, client):
+    api._info_client = None
     client.write_gatt_char.side_effect = None
     original = asyncio.wait_for
     with patch(
@@ -96,7 +98,7 @@ async def test_capabilities_missing_fail_before_diy(api, client):
     ):
         with pytest.raises(RuntimeError, match="capabilities"):
             await api._verify_diy_device_locked()
-    assert [c.args[1][1] for c in client.write_gatt_char.await_args_list] == [0]
+    assert [c.args[1][1] for c in client.write_gatt_char.await_args_list] == [0, 0]
 
 
 async def test_mtu_rejection_no_device_writes(api, verified):

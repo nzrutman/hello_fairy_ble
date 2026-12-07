@@ -45,6 +45,38 @@ from .const import (
     MODE_PRESET,
     NOTIFY_CHARACTERISTIC_UUID,
 )
+from .curtain_protocol import (
+    builtin_picture,
+    clock_sync,
+    decode_control_reply,
+    flip_query,
+    group_assign,
+    group_release,
+    is_bsl78a,
+    music_command,
+    palette_command,
+    remote_query,
+    static_apply,
+    static_begin,
+    static_commit,
+    static_data_packets,
+    static_final,
+    static_init,
+    static_prepare,
+    text_activate,
+    text_config,
+    text_payload,
+    text_setup,
+)
+from .curtain_protocol import (
+    flip as build_flip,
+)
+from .curtain_protocol import (
+    frame as frame_curtain,
+)
+from .curtain_protocol import (
+    remote as build_remote,
+)
 from .diy_controls import build_playback_commands, decode_device_info, decode_status
 from .native import NativeControls
 from .native_capabilities import decode_extensions
@@ -81,6 +113,10 @@ CACHED_CONNECT_TIMEOUT = 15.0
 UNCACHED_CONNECT_TIMEOUT = 25.0  # Uncached GATT discovery over ESPHome proxies needs extra margin.
 REQUIRED_DA_BYTES = 242  # AA DA EE 01 + 79 indexed triplets + checksum
 REQUIRED_ATT_MTU = REQUIRED_DA_BYTES + 3
+# Captured BSL78A static transfer uses 95-byte DA packets, not the legacy 242-byte path.
+REQUIRED_STATIC_DA_BYTES = 95
+REQUIRED_STATIC_ATT_MTU = REQUIRED_STATIC_DA_BYTES + 3
+STATIC_DA_DELAY = 0.05  # Captured DA writes were 50..100 ms apart.
 MAX_CONCURRENT_CONNECTIONS = 2
 # In-step multi-curtain animations (see set_two_picture_animations_in_step).
 IN_STEP_DELAY = 0.10  # After the clock and group-place writes.
@@ -289,6 +325,18 @@ class HelloFairyAPI(NativeControls):
         self.current_speed: int | None = None
         self.mode: int | None = None  # 1=color, 2=preset, 3=music
         self.available_effects = list(EFFECT_PRESETS.keys())
+        # Requested-only values for write-only curtain controls. They are never
+        # presented as device-confirmed state.
+        self.requested_flip: bool | None = None
+        self.requested_remote: bool | None = None
+        self.flip_enabled: bool | None = None
+        self.remote_enabled: bool | None = None
+        self._flip_event = asyncio.Event()
+        self._remote_event = asyncio.Event()
+        self.requested_picture: dict | None = None
+        self.requested_native_text: dict | None = None
+        self._last_static_upload: dict | None = None
+        self.native_group: dict | None = None
         # Name of the saved string pattern HA last uploaded, while it is still showing.
         self.current_pattern: str | None = None
         # Last string pattern HA uploaded (for brightness changes while it shows).
@@ -299,6 +347,11 @@ class HelloFairyAPI(NativeControls):
     @property
     def address(self):
         return self._ble_device.address if self._ble_device else None
+
+    @property
+    def curtain_profile_captured(self) -> bool:
+        """True when the active link reported the captured BSL78A profile."""
+        return is_bsl78a(self._device_info)
 
     @property
     def is_discovered(self) -> bool:
@@ -632,11 +685,46 @@ class HelloFairyAPI(NativeControls):
             if expect_ack:
                 self._expected_ack_cmd = None
 
+    async def _read_device_info_best_effort_locked(self) -> None:
+        """Identify the profile on this connection using only safe info queries.
+
+        The captured BSL78A profile answers ``AA 00 00 BB``; the legacy profile
+        uses ``AA 00 00 AA``. Both are read-only. Stop at the first reply so a
+        device is never sent a second query it does not need.
+        """
+        if self._info_client is self._client:
+            return
+        for packet in (bytes.fromhex("aa0000bb"), build_packet(0x00, [])):
+            self._info_event.clear()
+            await self._write_packet_locked(packet, expect_ack=False)
+            try:
+                await asyncio.wait_for(self._info_event.wait(), timeout=2.0)
+            except TimeoutError:
+                continue
+            return
+        # No reply: leave the profile unknown so legacy framing remains the
+        # conservative fallback for ordinary controls.
+
     async def _send_command(self, command: list[int], expect_ack: bool = True) -> None:
-        """Send an existing AA-prefixed command and optionally wait for its ACK."""
-        # Calculate and append checksum
-        packet = bytes([*command, self._calculate_checksum(command)])
+        """Send an existing AA-prefixed command, optionally waiting for its ACK."""
         async with self._command_lock:
+            if self._info_client is not self._client:
+                await self._read_device_info_best_effort_locked()
+            # Legacy profiles keep the additive checksum. The captured BSL78A
+            # profile uses opcode-scoped framing; unknown opcodes fail closed.
+            packet = frame_curtain(command, bsl78a=is_bsl78a(self._device_info))
+            await self._write_packet_locked(packet, expect_ack=expect_ack)
+
+    async def _send_curtain_command(self, command: list[int], *, expect_ack: bool = True) -> None:
+        """Send a captured curtain command, gated to the exact BSL78A profile."""
+        async with self._command_lock:
+            if self._info_client is not self._client:
+                await self._read_device_info_best_effort_locked()
+            if not is_bsl78a(self._device_info):
+                raise ValueError(
+                    "Curtain-specific controls require the captured BSL78A / 4.5.1 profile"
+                )
+            packet = frame_curtain(command, bsl78a=True)
             await self._write_packet_locked(packet, expect_ack=expect_ack)
 
     async def _handle_notification(self, characteristic: BleakGATTCharacteristic, data: bytearray):
@@ -657,6 +745,20 @@ class HelloFairyAPI(NativeControls):
             return
 
         raw = bytes(data)
+        if len(raw) == 5:
+            flip_state = decode_control_reply(raw, 0xE0)
+            if flip_state is not None:
+                self.flip_enabled = flip_state
+                self._flip_event.set()
+                self._update_callback()
+                return
+            remote_state = decode_control_reply(raw, 0x0F)
+            if remote_state is not None:
+                self.remote_enabled = remote_state
+                self._remote_event.set()
+                self._update_callback()
+                return
+
         if self._handle_native_notification(raw):
             return
         speed = decode_scene_speed(raw)
@@ -725,10 +827,25 @@ class HelloFairyAPI(NativeControls):
             self._release_string_pattern()
         self._update_callback()
 
-    async def set_power(self, state: bool):
-        """Turn Hello Fairy lights on/off."""
-        if self.state == state:
+    def reset_reported_status(self) -> None:
+        """Drop cached device reports so a new power-on is not skipped."""
+        self.state = None
+        self.mode = None
+        self.brightness = None
+        self.color = None
+        self.hsv = None
+        self.current_preset = None
+        self._reported_status = None
+        self._status_event.clear()
+
+    async def set_power(self, state: bool, *, force: bool = False):
+        """Turn Hello Fairy lights on/off; force bypasses the cached-state guard."""
+        if self.state == state and not force:
             return
+        # A group power-on must reach every member even when a stale report
+        # says it is already on. Reset the cached report before the write.
+        if force and state:
+            self.reset_reported_status()
 
         command = [CMD_PREFIX, CMD_POWER, 0x01, 0x01 if state else 0x00]
         await self._send_command(command)
@@ -928,6 +1045,205 @@ class HelloFairyAPI(NativeControls):
             _LOGGER.warning("Unknown effect: %s", effect_name)
 
     # ---------------------------------------------------------------------
+    # Captured BSL78A curtain controls (V1 scope)
+    # ---------------------------------------------------------------------
+
+    async def _query_control_locked(self, command: list[int], event: asyncio.Event) -> None:
+        if not is_bsl78a(self._device_info):
+            raise ValueError("Flip/remote queries require the captured BSL78A / 4.5.1 profile")
+        event.clear()
+        packet = frame_curtain(command, bsl78a=True)
+        await self._write_packet_locked(packet, expect_ack=False)
+        try:
+            await asyncio.wait_for(event.wait(), timeout=3.0)
+        except TimeoutError as err:
+            raise TimeoutError("Curtain did not answer the control query") from err
+
+    async def query_flip(self) -> bool | None:
+        """Read the current flip state with the captured `AA E0 00 BB` query."""
+        async with self._command_lock:
+            if self._info_client is not self._client:
+                await self._read_device_info_best_effort_locked()
+            await self._query_control_locked(flip_query(), self._flip_event)
+        return self.flip_enabled
+
+    async def query_remote(self) -> bool | None:
+        """Read the current remote state with the captured `AA 0F 00 BB` query."""
+        async with self._command_lock:
+            if self._info_client is not self._client:
+                await self._read_device_info_best_effort_locked()
+            await self._query_control_locked(remote_query(), self._remote_event)
+        return self.remote_enabled
+
+    async def set_flip(self, enabled: bool) -> None:
+        """Request image flip; the write echo is parsed as a state report."""
+        await self._send_curtain_command(build_flip(enabled), expect_ack=False)
+        self.requested_flip = bool(enabled)
+
+    async def set_remote(self, enabled: bool) -> None:
+        """Enable/disable the physical remote; the write echo is a state report."""
+        await self._send_curtain_command(build_remote(enabled), expect_ack=False)
+        self.requested_remote = bool(enabled)
+
+    async def set_builtin_picture(
+        self,
+        primary: int,
+        variant: int,
+        speed: int,
+        direction: int,
+        brightness: int,
+    ) -> None:
+        """Send the complete captured D8/05 picture configuration.
+
+        Every field is retransmitted together; there is no partial/speed-only
+        command. Physical meaning of the numeric IDs still needs acceptance.
+        """
+        await self._send_curtain_command(
+            builtin_picture(primary, variant, speed, direction, brightness),
+            expect_ack=False,
+        )
+        self.requested_picture = {
+            "primary": primary,
+            "variant": variant,
+            "speed": speed,
+            "direction": direction,
+            "brightness": brightness,
+            "confirmed": False,
+        }
+
+    async def set_curtain_music(
+        self,
+        mode: int,
+        sensitivity: int,
+        brightness: int,
+        hue: int,
+        saturation: int,
+        auto_color: bool,
+    ) -> None:
+        """Select a device-microphone music style on the captured profile."""
+        await self._send_curtain_command(
+            music_command(mode, sensitivity, brightness, hue, saturation, auto_color)
+        )
+
+    async def set_native_text(self, text: str, colour: tuple[int, int, int]) -> None:
+        """Upload native device text using the captured four-command sequence.
+
+        Only the D3 configuration has a captured acknowledgement. Text and
+        activation are writes with no readback; success means all writes and
+        the D3 acknowledgement completed, not that the glyphs were observed.
+        """
+        sequence = (
+            text_setup(),
+            text_config(colour),
+            text_payload(text),
+            text_activate(),
+        )
+        async with self._command_lock:
+            if self._info_client is not self._client:
+                await self._read_device_info_best_effort_locked()
+            if not is_bsl78a(self._device_info):
+                raise ValueError("Native text requires the captured BSL78A / 4.5.1 profile")
+            for command in sequence:
+                packet = frame_curtain(command, bsl78a=True)
+                await self._write_packet_locked(packet, expect_ack=command[1] == 0xD3)
+        self.requested_native_text = {
+            "code_units": len(text),
+            "colour": tuple(colour),
+            "confirmed": False,
+        }
+
+    def _check_static_capacity_locked(self) -> str:
+        """Check the exact HA-managed connection before any static write."""
+        assert self._client is not None
+        source = getattr(getattr(self._client, "_connected_scanner", None), "source", None)
+        if source is None:
+            raise RuntimeError(
+                "Static upload preflight: active HA adapter/proxy source unavailable; no writes sent"
+            )
+        char = self._client.services.get_characteristic(COMMAND_CHARACTERISTIC_UUID)
+        if char is None or "write-without-response" not in char.properties:
+            raise RuntimeError("Static upload preflight: command characteristic unusable")
+        try:
+            mtu = self._client.mtu_size
+            capacity = char.max_write_without_response_size
+        except (AttributeError, NotImplementedError) as err:
+            raise RuntimeError("Static upload preflight: transport capacity unavailable") from err
+        if (
+            not isinstance(mtu, int)
+            or mtu < REQUIRED_STATIC_ATT_MTU
+            or not isinstance(capacity, int)
+            or capacity < REQUIRED_STATIC_DA_BYTES
+        ):
+            raise RuntimeError(
+                f"Static upload blocked before D0/DA: mtu={mtu}, capacity={capacity}; "
+                f"need MTU >= {REQUIRED_STATIC_ATT_MTU} and value >= {REQUIRED_STATIC_DA_BYTES}. "
+                "No small-packet fallback and no speculative retry."
+            )
+        return source
+
+    async def upload_static_frame(self, frame: Sequence[int]) -> None:
+        """Upload one static 20x20 frame using the captured D0/A6/DA sequence.
+
+        No animation is created. Every 400-address frame is written exactly
+        once; an ambiguous failure is returned to the caller without replay.
+        """
+        data_packets = static_data_packets(frame)
+        async with self._command_lock:
+            await self._ensure_connected()
+            if self._info_client is not self._client:
+                await self._read_device_info_best_effort_locked()
+            if not is_bsl78a(self._device_info):
+                raise ValueError("Static upload requires the captured BSL78A / 4.5.1 profile")
+            await self._acquire_real_mtu_locked()
+            self._check_static_capacity_locked()
+            control_sequence = (
+                palette_command(),
+                static_init(),
+                static_begin(),
+                static_prepare(),
+            )
+            for command in control_sequence:
+                # The A6 acknowledgement is five bytes and is not an ACK frame;
+                # it is never waited on. D0 ACKs are 4-byte checksummed frames.
+                expect_ack = command[1] != 0xA6
+                await self._write_packet_locked(
+                    frame_curtain(command, bsl78a=True), expect_ack=expect_ack
+                )
+            for packet in data_packets:
+                await self._write_packet_locked(
+                    frame_curtain(packet, bsl78a=True), expect_ack=False
+                )
+                await asyncio.sleep(STATIC_DA_DELAY)
+            for command in (static_commit(), static_apply(), palette_command(), static_final()):
+                expect_ack = command[1] != 0xA6
+                await self._write_packet_locked(
+                    frame_curtain(command, bsl78a=True), expect_ack=expect_ack
+                )
+        self._last_static_upload = {
+            "pixels": len(frame),
+            "packets": len(data_packets),
+            "confirmed": False,
+        }
+
+    async def sync_curtain_clock(
+        self, epoch_seconds: int, *, sign: int = 0, offset_minutes: int = 0
+    ) -> None:
+        """Explicit clock synchronisation using the captured BSL78A frame."""
+        await self._send_curtain_command(
+            clock_sync(epoch_seconds, sign=sign, offset_minutes=offset_minutes)
+        )
+
+    async def configure_native_group(self, role: int, count: int = 2, flag: int = 1) -> None:
+        """Configure this controller's native group role."""
+        await self._send_curtain_command(group_assign(role, count, flag), expect_ack=True)
+        self.native_group = {"role": role, "count": count, "flag": flag, "confirmed": False}
+
+    async def release_native_group(self) -> None:
+        """Leave the native group using the captured leave-group vector."""
+        await self._send_curtain_command(group_release(), expect_ack=True)
+        self.native_group = None
+
+    # ---------------------------------------------------------------------
     # DIY / 20x20 curtain matrix support
     # ---------------------------------------------------------------------
 
@@ -950,7 +1266,10 @@ class HelloFairyAPI(NativeControls):
         async with self._command_lock:
             await self._prepare_diy_locked()
             if not self.state:
-                await self._write_packet_locked(bytes.fromhex("aa020101ae"), expect_ack=True)
+                packet = frame_curtain(
+                    [0xAA, 0x02, 0x01, 0x01], bsl78a=is_bsl78a(self._device_info)
+                )
+                await self._write_packet_locked(packet, expect_ack=True)
                 self.state = True
                 await asyncio.sleep(0.1)
             # Explicit request resets the mode even if our cache thinks it is set.
@@ -962,14 +1281,11 @@ class HelloFairyAPI(NativeControls):
         assert self._client is not None
         if self._info_client is self._client:
             return
-        self._info_event.clear()
-        await self._write_packet_locked(build_packet(0x00, []))
-        try:
-            await asyncio.wait_for(self._info_event.wait(), timeout=5)
-        except TimeoutError as err:
+        await self._read_device_info_best_effort_locked()
+        if self._info_client is not self._client:
             raise RuntimeError(
                 "Device capabilities could not be read; standard light controls remain available"
-            ) from err
+            )
 
     async def _verify_diy_device_locked(self) -> None:
         """Fail closed before sending model-specific writes to another device."""
@@ -1416,7 +1732,10 @@ class HelloFairyAPI(NativeControls):
             stage = "power"
             try:
                 if not self.state:
-                    await self._write_packet_locked(bytes.fromhex("aa020101ae"), expect_ack=True)
+                    packet = frame_curtain(
+                        [0xAA, 0x02, 0x01, 0x01], bsl78a=is_bsl78a(self._device_info)
+                    )
+                    await self._write_packet_locked(packet, expect_ack=True)
                     self.state = True
                     await asyncio.sleep(0.15)
                 for stage, packet, wait in steps:
