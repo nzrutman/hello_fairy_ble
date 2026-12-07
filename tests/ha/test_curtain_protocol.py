@@ -12,7 +12,9 @@ from custom_components.hello_fairy_ble.curtain_protocol import (
     builtin_picture,
     clock_sync,
     decode_builtin_picture,
+    decode_control_reply,
     flip,
+    flip_query,
     frame,
     group_assign,
     group_release,
@@ -24,6 +26,7 @@ from custom_components.hello_fairy_ble.curtain_protocol import (
     power,
     preset,
     remote,
+    remote_query,
     speed_query,
     status_query,
     validate_reply,
@@ -189,3 +192,26 @@ def test_captured_d8_speed_field_decodes(data, expected):
 )
 def test_d8_decoder_rejects_malformed_frames(data):
     assert decode_builtin_picture(bytes.fromhex(data)) is None
+
+
+@pytest.mark.parametrize(
+    "command,expected",
+    [(remote_query(), "aa0f00bb"), (flip_query(), "aae000bb")],
+)
+def test_captured_control_query_vectors(command, expected):
+    assert frame(command, bsl78a=True).hex() == expected
+
+
+@pytest.mark.parametrize(
+    "data,opcode,expected",
+    [
+        ("aa0f0100ba", 0x0F, False),
+        ("aa0f0101bb", 0x0F, True),
+        ("aae001008b", 0xE0, False),
+        ("aae001018c", 0xE0, True),
+        ("aa0f0100bb", 0x0F, None),
+        ("aa0f0200ba", 0x0F, None),
+    ],
+)
+def test_control_reply_decoder(data, opcode, expected):
+    assert decode_control_reply(bytes.fromhex(data), opcode) is expected
