@@ -479,7 +479,7 @@ async def test_options_flow_idle_disconnect_wires_coordinator_and_diagnostics(ha
             await coordinator.async_shutdown()
 
 
-async def test_preset_number_max_128_and_restore_entity(hass):
+async def test_preset_number_max_130_and_restore_entity(hass):
     entry = MockConfigEntry(
         domain=DOMAIN,
         data={"address": ADDRESS, "name": "Test Curtain"},
@@ -498,7 +498,7 @@ async def test_preset_number_max_128_and_restore_entity(hass):
     preset_entity = added[0]
     assert isinstance(preset_entity, HelloFairyPresetNumber)
     preset_entity.hass = hass
-    assert preset_entity.native_max_value == 128
+    assert preset_entity.native_max_value == 130
 
     with patch.object(
         preset_entity,
@@ -518,7 +518,7 @@ async def test_preset_number_max_128_and_restore_entity(hass):
 
         stop_mock.reset_mock()
         coordinator.set_preset.reset_mock()
-        await preset_entity.async_set_native_value(129)
+        await preset_entity.async_set_native_value(131)
         stop_mock.assert_not_awaited()
         coordinator.set_preset.assert_not_awaited()
 

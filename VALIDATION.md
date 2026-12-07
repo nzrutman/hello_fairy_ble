@@ -13,7 +13,7 @@ Release **2.2.0**, based on `main` (`43640cb`).
 
 New 2.2.0 test coverage in `tests/ha/` exercises:
 - `25025 / 4.7.2` researched profile acceptance alongside `25025 / 4.6.0`, rejection of unresearched profiles, and `decode_extensions()` parsing `{"music_mode": 3}` from the captured `25025 / 4.7.2` `AA 00` notification (#16).
-- Curtain preset range `1-128`, `set_preset()` immediate `_update_callback()`, preservation of `current_preset` on `set_power(False)`, and `HelloFairyPresetNumber` `RestoreEntity` persistence across restarts (#20).
+- Curtain preset range `1-130`, `set_preset()` immediate `_update_callback()`, protection against remapped 20x20 curtain `AA 01` status notifications overwriting a selected preset, preservation of `current_preset` on `set_power(False)`, and `HelloFairyPresetNumber` `RestoreEntity` persistence across restarts (#20).
 - All string-light pattern, `set_string_pattern`, saved effect, Configure options menu, `device_profile` persistence, and unified Hello Fairy Studio tests merged in #18.
 
 Physical hardware confirmation: `25025 / 4.7.2` `AA 00` capability payload was captured by @DaHotmailer (#16) and `0x05`/`0x20` wire compatibility on `25025 / 4.7.2` was previously verified by @Blackdiamond5 (#14); native controls on `4.7.2` and presets > 58 / `RestoreEntity` (#20) await reporter testing on physical curtains.

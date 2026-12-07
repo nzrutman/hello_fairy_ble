@@ -716,7 +716,14 @@ class HelloFairyAPI(NativeControls):
             )
             self.current_preset = None
         elif self.mode == MODE_PRESET:  # Preset mode
-            self.current_preset = report.get("scene")
+            scene = report.get("scene")
+            if (
+                self.current_preset is None
+                or scene == STORED_PICTURE_SCENE
+                or self.current_preset == STORED_PICTURE_SCENE
+                or (not curtain_units and self.current_preset <= 58)
+            ):
+                self.current_preset = scene
             self.color = None
             self.hsv = None
         else:
@@ -861,7 +868,7 @@ class HelloFairyAPI(NativeControls):
         return is_string_profile(self._device_info)
 
     async def set_preset(self, preset: int, *, brightness: int | None = None):
-        """Set preset effect (1-128)."""
+        """Set preset effect (1-130)."""
         if not self.state:
             await self.set_power(True)
             await asyncio.sleep(0.1)
