@@ -487,6 +487,7 @@ async def test_preset_number_max_128_and_restore_entity(hass):
     )
     entry.add_to_hass(hass)
     coordinator = _make_light_coordinator(hass)
+    coordinator.async_add_listener = Mock(return_value=lambda: None)
     coordinator.set_preset = AsyncMock()
     coordinator.data.mode = None
     coordinator.data.current_preset = None

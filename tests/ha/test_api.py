@@ -954,19 +954,20 @@ async def test_in_step_takes_curtain_locks_in_one_order():
 
 
 async def test_set_preset_supports_128_pushes_update_and_survives_power_off(api, client):
-    callback = Mock()
-    api._update_callback = callback
+    seen_presets = []
+    api._update_callback = lambda: seen_presets.append(api.current_preset)
     api.state = True
     api.brightness = 50
 
     await api.set_preset(111)
     assert client.write_gatt_char.await_args.args[1] == bytes.fromhex("aa0304026f01f417")
     assert api.current_preset == 111
-    callback.assert_called_once()
+    assert seen_presets == [None, 111]
 
     await api.set_preset(200)
     assert client.write_gatt_char.await_args.args[1] == bytes.fromhex("aa0304028001f428")
     assert api.current_preset == 128
+    assert seen_presets[-1] == 128
 
     await api.set_power(False)
     assert api.state is False
