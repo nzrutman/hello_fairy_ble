@@ -6,16 +6,85 @@
                 "description": "Select one of the Hello Fairy devices found.",
                 "data": {
                     "address": "Device"
+                },
+                "menu_options": {
+                    "device": "Add a curtain",
+                    "group": "Add a curtain group (virtual device)"
                 }
             },
             "bluetooth_confirm": {
                 "title": "Hello Fairy Device Setup",
                 "description": "Set up Hello Fairy light: {name} ({address})"
+            },
+            "device": {
+                "title": "Add a Hello Fairy curtain",
+                "data": {
+                    "address": "Device"
+                }
+            },
+            "group": {
+                "title": "Create a curtain group",
+                "description": "Select the curtains to combine into one virtual device.",
+                "data": {
+                    "name": "Group name",
+                    "members": "Curtains"
+                }
+            },
+            "group_order": {
+                "title": "Order the curtains",
+                "description": "Set left-to-right order. Lower numbers come first.",
+                "data": {
+                    "order_0": "Curtain 1",
+                    "order_1": "Curtain 2",
+                    "order_2": "Curtain 3",
+                    "order_3": "Curtain 4",
+                    "order_4": "Curtain 5",
+                    "order_5": "Curtain 6",
+                    "order_6": "Curtain 7",
+                    "order_7": "Curtain 8"
+                },
+                "data_description": {
+                    "order_0": "{name_0}",
+                    "order_1": "{name_1}",
+                    "order_2": "{name_2}",
+                    "order_3": "{name_3}",
+                    "order_4": "{name_4}",
+                    "order_5": "{name_5}",
+                    "order_6": "{name_6}",
+                    "order_7": "{name_7}"
+                }
+            },
+            "reconfigure": {
+                "title": "Reconfigure curtain group",
+                "description": "Change members or left-to-right order.",
+                "data": {
+                    "name": "Group name",
+                    "members": "Curtains"
+                }
             }
         },
         "abort": {
             "already_configured": "Device is already configured",
-            "no_devices_found": "No Hello Fairy devices found"
+            "no_devices_found": "No Hello Fairy devices found",
+            "no_curtains_configured": "Add at least two individual curtains first",
+            "not_group": "Only virtual groups can be reconfigured here"
+        },
+        "options": {
+            "step": {
+                "init": {
+                    "title": "Native curtain group",
+                    "description": "List configured curtains in left-to-right order. Leave empty for no group.",
+                    "data": {
+                        "group_members": "Ordered curtain addresses"
+                    }
+                }
+            },
+            "error": {
+                "duplicate_members": "Each curtain may appear only once"
+            }
+        },
+        "error": {
+            "duplicate_members": "Each curtain may appear only once"
         }
     },
     "options": {
@@ -81,9 +150,128 @@
             "preset": {
                 "name": "Preset"
             },
+            "picture_primary": {
+                "name": "Picture primary"
+            },
+            "picture_variant": {
+                "name": "Picture variant"
+            },
+            "picture_speed": {
+                "name": "Picture speed"
+            },
             "speed": {
                 "name": "Speed"
+            },
+            "brightness": {
+                "name": "Brightness"
+            },
+            "music_sensitivity": {
+                "name": "Music sensitivity"
+            },
+            "timer_minutes": {
+                "name": "Timer (minutes)"
             }
+        },
+        "switch": {
+            "flip": {
+                "name": "Image flip",
+                "state_attributes": {
+                    "device_confirmed": {
+                        "name": "Device confirmed"
+                    },
+                    "state_source": {
+                        "name": "State source"
+                    }
+                }
+            },
+            "remote": {
+                "name": "Physical remote",
+                "state_attributes": {
+                    "device_confirmed": {
+                        "name": "Device confirmed"
+                    },
+                    "state_source": {
+                        "name": "State source"
+                    }
+                }
+            },
+            "music_auto_colour": {
+                "name": "Music automatic colour"
+            }
+        },
+        "select": {
+            "operating_mode": {
+                "name": "Mode",
+                "state": {
+                    "Picture": "Picture",
+                    "Color": "Color",
+                    "Sound": "Sound"
+                }
+            },
+            "effect": {
+                "name": "Effect",
+                "state": {
+                    "Still": "Still",
+                    "Up": "Up",
+                    "Down": "Down",
+                    "Left": "Left",
+                    "Right": "Right",
+                    "Blink": "Blink",
+                    "Breathe": "Breathe"
+                }
+            },
+            "music_style": {
+                "name": "Music style",
+                "state": {
+                    "Energy": "Energy",
+                    "Rhythm": "Rhythm",
+                    "Rolling": "Rolling",
+                    "Spectrum": "Spectrum"
+                }
+            }
+        },
+        "binary_sensor": {
+            "in_group": {
+                "name": "In group",
+                "state": {
+                    "on": "In group",
+                    "off": "Not in group"
+                }
+            }
+        }
+    },
+    "services": {
+        "static_image": {
+            "name": "Display static curtain image",
+            "description": "Upload one static 20x20 image."
+        },
+        "static_group_image": {
+            "name": "Display static image across a curtain group",
+            "description": "Split one 40x20 canvas into two ordered tiles."
+        },
+        "native_text": {
+            "name": "Display native curtain text",
+            "description": "Upload short text through the native DD/D3 text path."
+        },
+        "curtain_sync_clock": {
+            "name": "Sync curtain clock",
+            "description": "Explicitly synchronise the clock on a captured BSL78A curtain."
+        },
+        "curtain_set_builtin_picture": {
+            "name": "Select built-in curtain picture",
+            "description": "Select a built-in picture by captured numeric fields."
+        },
+        "curtain_set_music": {
+            "name": "Set curtain music style",
+            "description": "Select a device-microphone music style on a captured BSL78A curtain."
+        },
+        "curtain_configure_group": {
+            "name": "Configure native curtain group",
+            "description": "Configure ordered curtains as one native group."
+        },
+        "curtain_release_group": {
+            "name": "Release native curtain group",
+            "description": "Leave the native group using the captured leave-group command."
         }
     },
     "selector": {

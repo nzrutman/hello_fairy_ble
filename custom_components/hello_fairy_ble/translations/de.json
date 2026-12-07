@@ -6,16 +6,85 @@
                 "description": "Wählen Sie eines der gefundenen Hello Fairy Geräte aus.",
                 "data": {
                     "address": "Gerät"
+                },
+                "menu_options": {
+                    "device": "Gardine hinzufügen",
+                    "group": "Gardinengruppe (virtuelles Gerät) hinzufügen"
                 }
             },
             "bluetooth_confirm": {
                 "title": "Hello Fairy Gerät Einrichtung",
                 "description": "Hello Fairy Licht einrichten: {name} ({address})"
+            },
+            "device": {
+                "title": "Hello Fairy Gardine hinzufügen",
+                "data": {
+                    "address": "Gerät"
+                }
+            },
+            "group": {
+                "title": "Gardinengruppe erstellen",
+                "description": "Wählen Sie die Gardinen für ein virtuelles Gerät.",
+                "data": {
+                    "name": "Gruppenname",
+                    "members": "Gardinen"
+                }
+            },
+            "group_order": {
+                "title": "Gardinen anordnen",
+                "description": "Reihenfolge von links nach rechts festlegen.",
+                "data": {
+                    "order_0": "Gardine 1",
+                    "order_1": "Gardine 2",
+                    "order_2": "Gardine 3",
+                    "order_3": "Gardine 4",
+                    "order_4": "Gardine 5",
+                    "order_5": "Gardine 6",
+                    "order_6": "Gardine 7",
+                    "order_7": "Gardine 8"
+                },
+                "data_description": {
+                    "order_0": "{name_0}",
+                    "order_1": "{name_1}",
+                    "order_2": "{name_2}",
+                    "order_3": "{name_3}",
+                    "order_4": "{name_4}",
+                    "order_5": "{name_5}",
+                    "order_6": "{name_6}",
+                    "order_7": "{name_7}"
+                }
+            },
+            "reconfigure": {
+                "title": "Gardinengruppe neu konfigurieren",
+                "description": "Mitglieder oder Reihenfolge ändern.",
+                "data": {
+                    "name": "Gruppenname",
+                    "members": "Gardinen"
+                }
             }
         },
         "abort": {
             "already_configured": "Gerät ist bereits konfiguriert",
-            "no_devices_found": "Keine Hello Fairy Geräte gefunden"
+            "no_devices_found": "Keine Hello Fairy Geräte gefunden",
+            "no_curtains_configured": "Zuerst mindestens zwei einzelne Gardinen hinzufügen",
+            "not_group": "Nur virtuelle Gruppen können hier neu konfiguriert werden"
+        },
+        "options": {
+            "step": {
+                "init": {
+                    "title": "Natives Gardinen-Gruppenmitglied",
+                    "description": "Konfigurierte Gardinen von links nach rechts auflisten. Leer lassen für keine Gruppe.",
+                    "data": {
+                        "group_members": "Geordnete Geräteadressen"
+                    }
+                }
+            },
+            "error": {
+                "duplicate_members": "Jedes Gerät darf nur einmal erscheinen"
+            }
+        },
+        "error": {
+            "duplicate_members": "Jede Gardine darf nur einmal erscheinen"
         }
     },
     "options": {
@@ -78,9 +147,92 @@
             }
         },
         "number": {
+            "picture_primary": {
+                "name": "Bild-Primär"
+            },
+            "picture_variant": {
+                "name": "Bild-Variante"
+            },
+            "picture_speed": {
+                "name": "Bild-Geschwindigkeit"
+            },
             "speed": {
-                "name": "Geschwindigkeit"
+                "name": "Bild-Geschwindigkeit"
+            },
+            "brightness": {
+                "name": "Helligkeit"
+            },
+            "music_sensitivity": {
+                "name": "Musik-Empfindlichkeit"
+            },
+            "timer_minutes": {
+                "name": "Timer (Minuten)"
             }
+        },
+        "switch": {
+            "flip": {
+                "name": "Bildspiegelung"
+            },
+            "remote": {
+                "name": "Physische Fernbedienung"
+            },
+            "music_auto_colour": {
+                "name": "Automatische Musikfarbe"
+            }
+        },
+        "select": {
+            "operating_mode": {
+                "name": "Modus",
+                "state": {
+                    "Picture": "Bild",
+                    "Color": "Farbe",
+                    "Sound": "Ton"
+                }
+            },
+            "effect": {
+                "name": "Effekt",
+                "state": {
+                    "Still": "Statisch",
+                    "Up": "Oben",
+                    "Down": "Unten",
+                    "Left": "Links",
+                    "Right": "Rechts",
+                    "Blink": "Blinken",
+                    "Breathe": "Atmen"
+                }
+            },
+            "music_style": {
+                "name": "Musikstil",
+                "state": {
+                    "Energy": "Energie",
+                    "Rhythm": "Rhythmus",
+                    "Rolling": "Welle",
+                    "Spectrum": "Spektrum"
+                }
+            }
+        },
+        "binary_sensor": {
+            "in_group": {
+                "name": "In Gruppe",
+                "state": {
+                    "on": "In Gruppe",
+                    "off": "Not in group"
+                }
+            }
+        }
+    },
+    "services": {
+        "static_image": {
+            "name": "Statives Gardinenbild anzeigen",
+            "description": "Ein statisches 20x20-Bild übertragen."
+        },
+        "static_group_image": {
+            "name": "Statisches Bild über Gardinengruppe",
+            "description": "Eine 40x20-Fläche in zwei geordnete Kacheln teilen."
+        },
+        "native_text": {
+            "name": "Nativen Gardinentext anzeigen",
+            "description": "Kurzen Text über den nativen DD/D3-Textpfad übertragen."
         }
     },
     "selector": {
