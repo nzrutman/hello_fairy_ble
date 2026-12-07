@@ -287,6 +287,8 @@ def _normalize_address(address: str) -> str:
 def _coordinator_for_address(hass: HomeAssistant, address: str) -> HelloFairyCoordinator:
     wanted = _normalize_address(address)
     for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.data.get("entry_type") == "group":
+            continue
         runtime = getattr(entry, "runtime_data", None)
         if isinstance(runtime, RuntimeData):
             coordinator = runtime.coordinator
@@ -302,7 +304,10 @@ def _static_pixels(data: dict, count: int) -> list[int]:
     if "rgb" in data:
         return [static_colour(*triple) for triple in data["rgb"]]
     if "pixels" in data:
-        return list(data["pixels"])
+        pixels = list(data["pixels"])
+        if len(pixels) != count:
+            raise ValueError(f"expected {count} pixel values, got {len(pixels)}")
+        return pixels
     raise ValueError("provide exactly one of pixels or rgb")
 
 

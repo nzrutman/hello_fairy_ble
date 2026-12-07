@@ -84,7 +84,8 @@
             }
         },
         "error": {
-            "duplicate_members": "Cada cortina solo puede aparecer una vez"
+            "duplicate_members": "Cada cortina solo puede aparecer una vez",
+            "need_two_members": "Selecciona al menos dos cortinas"
         }
     },
     "options": {
@@ -216,7 +217,7 @@
                 "name": "En grupo",
                 "state": {
                     "on": "En grupo",
-                    "off": "Not in group"
+                    "off": "No en grupo"
                 }
             }
         }
