@@ -42,7 +42,8 @@ async def _start_user_flow(hass, devices):
         "custom_components.hello_fairy_ble.config_flow.async_discovered_service_info",
         return_value=devices,
     ):
-        return flow, await flow.async_step_user()
+        # The user flow now shows a menu first; the device branch is async_step_device.
+        return flow, await flow.async_step_device()
 
 
 async def test_user_flow_lists_named_and_unnamed_devices(hass):
@@ -62,7 +63,7 @@ async def test_user_flow_lists_named_and_unnamed_devices(hass):
 async def test_user_flow_creates_entry_for_unnamed_device(hass):
     flow, _ = await _start_user_flow(hass, [UNNAMED])
 
-    result = await flow.async_step_user({"address": UNNAMED.address})
+    result = await flow.async_step_device({"address": UNNAMED.address})
     assert result["step_id"] == "bluetooth_confirm"
     assert result["description_placeholders"]["name"] == "Hello Fairy-1322"
 

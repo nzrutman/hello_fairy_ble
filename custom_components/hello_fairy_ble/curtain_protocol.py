@@ -144,7 +144,7 @@ def power(enabled: bool) -> list[int]:
 
 
 def hsv(hue: int, saturation: int, value: int) -> list[int]:
-    """HSV in HA units: hue 0..359, saturation/value 0..100 percent."""
+    """HSV in HA units: hue 0..360, saturation/value 0..100 percent."""
     if not 0 <= hue <= 360 or not 0 <= saturation <= 100 or not 0 <= value <= 100:
         raise ValueError("HSV values out of range")
     saturated = saturation * 10
@@ -201,6 +201,30 @@ def speed_query() -> list[int]:
 
 def remote(enabled: bool) -> list[int]:
     return _command(OP_REMOTE, [1 if enabled else 0])
+
+
+def remote_query() -> list[int]:
+    """Captured `AA 0F 00 BB` query."""
+    return _command(OP_REMOTE, [])
+
+
+def flip_query() -> list[int]:
+    """Captured `AA E0 00 BB` query."""
+    return _command(OP_FLIP, [])
+
+
+def decode_control_reply(data: bytes, opcode: int) -> bool | None:
+    """Decode `AA <opcode> 01 <0|1> <checksum>` from a query or write echo."""
+    if (
+        len(data) != 5
+        or data[0] != 0xAA
+        or data[1] != opcode
+        or data[2] != 1
+        or data[3] not in (0, 1)
+        or sum(data[:-1]) & 0xFF != data[-1]
+    ):
+        return None
+    return bool(data[3])
 
 
 def flip(enabled: bool) -> list[int]:
@@ -305,7 +329,7 @@ def text_config(colour: tuple[int, int, int] | list[int]) -> list[int]:
 # Captured static-image transfer from custom-picture.pklg.
 STATIC_PIXELS = 400
 STATIC_RECORDS_PER_PACKET = 30
-STATIC_SLOT = 0
+STATIC_LEADING_BYTE = 0
 PALETTE_VALUES = bytes(range(0xB2))  # A6 payload 00..B1, additive trailer 8B
 STATIC_INIT_FIELDS = (0x00, 0x64, 0x46, 0x06)
 STATIC_BEGIN_FIELDS = (0x0A, 0x64, 0x64, 0x03)
@@ -373,7 +397,7 @@ def static_data_packets(frame: Sequence[int]) -> list[list[int]]:
     packets: list[list[int]] = []
     for start in range(0, STATIC_PIXELS, STATIC_RECORDS_PER_PACKET):
         chunk = wire[start : start + STATIC_RECORDS_PER_PACKET]
-        payload = [STATIC_SLOT]
+        payload = [STATIC_LEADING_BYTE]
         for offset, colour in enumerate(chunk):
             index = start + offset
             payload.extend((index >> 8, index & 0xFF, colour))
@@ -398,7 +422,7 @@ def decode_static_packet(data: bytes) -> dict | None:
         (int.from_bytes(payload[i : i + 2], "big"), payload[i + 2])
         for i in range(1, len(payload), 3)
     ]
-    return {"slot": payload[0], "records": records}
+    return {"leading_byte": payload[0], "records": records}
 
 
 def decode_builtin_picture(data: bytes) -> dict | None:
