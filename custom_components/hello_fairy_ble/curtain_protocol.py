@@ -144,7 +144,7 @@ def power(enabled: bool) -> list[int]:
 
 
 def hsv(hue: int, saturation: int, value: int) -> list[int]:
-    """HSV in HA units: hue 0..359, saturation/value 0..100 percent."""
+    """HSV in HA units: hue 0..360, saturation/value 0..100 percent."""
     if not 0 <= hue <= 360 or not 0 <= saturation <= 100 or not 0 <= value <= 100:
         raise ValueError("HSV values out of range")
     saturated = saturation * 10

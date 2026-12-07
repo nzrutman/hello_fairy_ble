@@ -35,7 +35,7 @@ CONNECTION_POOL_KEY: HassKey[HelloFairyConnectionPool] = HassKey(f"{DOMAIN}_conn
 
 # Exact five-byte field values from the built-in-picture captures. They are
 # sample values, not a claimed catalogue: physical meaning still requires
-# behaviour. Offset 2 was observed as 25, 70 and 100 percent.
+# acceptance. Offset 2 was observed as 25, 70 and 100 percent.
 CAPTURED_PICTURE_PRIMARY = 0x01
 CAPTURED_PICTURE_VARIANT = 0x01
 CAPTURED_PICTURE_SPEED = 100
@@ -416,7 +416,7 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         for query in (self._api.query_flip, self._api.query_remote):
             try:
                 await query()
-            except TimeoutError, ConnectionError, RuntimeError:
+            except TimeoutError, ConnectionError, RuntimeError, ValueError:
                 # A failed optional query must not discard the main report.
                 pass
         self._async_push_data()
