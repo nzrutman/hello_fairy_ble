@@ -188,11 +188,17 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_group(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         """Select the curtains that form the virtual group."""
         candidates = self._member_candidates()
-        if not candidates:
+        if len(candidates) < 2:
             return self.async_abort(reason="no_curtains_configured")
         self._group_names = candidates
         if user_input is not None:
             members = [str(address).strip().upper() for address in user_input["members"]]
+            if len(members) < 2:
+                return self.async_show_form(
+                    step_id="group",
+                    errors={"members": "need_two_members"},
+                    data_schema=self._group_schema(candidates, self._group_name, members),
+                )
             if len(set(members)) != len(members):
                 return self.async_show_form(
                     step_id="group",

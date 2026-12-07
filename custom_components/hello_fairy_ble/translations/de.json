@@ -84,7 +84,8 @@
             }
         },
         "error": {
-            "duplicate_members": "Jede Gardine darf nur einmal erscheinen"
+            "duplicate_members": "Jede Gardine darf nur einmal erscheinen",
+            "need_two_members": "Mindestens zwei Gardinen auswählen"
         }
     },
     "options": {
@@ -216,7 +217,7 @@
                 "name": "In Gruppe",
                 "state": {
                     "on": "In Gruppe",
-                    "off": "Not in group"
+                    "off": "Nicht in Gruppe"
                 }
             }
         }
