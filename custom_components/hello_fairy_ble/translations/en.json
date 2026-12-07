@@ -84,7 +84,8 @@
             }
         },
         "error": {
-            "duplicate_members": "Each curtain may appear only once"
+            "duplicate_members": "Each curtain may appear only once",
+            "need_two_members": "Select at least two curtains"
         }
     },
     "options": {

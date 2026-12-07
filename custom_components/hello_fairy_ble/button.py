@@ -24,6 +24,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import HelloFairyCoordinator
+from .group_state import group_parent
 
 LIBRARY_SIGNAL = f"{DOMAIN}_library_changed"
 _LOGGER = logging.getLogger(__name__)
@@ -40,7 +41,11 @@ class HelloFairyRefreshStatusButton(CoordinatorEntity[HelloFairyCoordinator], Bu
     def __init__(self, coordinator: HelloFairyCoordinator) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.device_address}_refresh_status"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, coordinator.device_address)})
+        via = group_parent(getattr(coordinator, "hass", None), coordinator.device_address)
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, coordinator.device_address)},
+            **({"via_device_id": via} if via else {}),
+        )
 
     @property
     def available(self) -> bool:
@@ -90,6 +95,8 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Restore favorites and track additions/removals without requiring a reload."""
+    if entry.data.get("entry_type") == "group":
+        return
     runtime = getattr(entry, "runtime_data", None)
     coordinator = getattr(runtime, "coordinator", None)
     if coordinator is not None:
