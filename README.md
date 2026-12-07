@@ -14,7 +14,7 @@ This custom integration allows you to control Hello Fairy Bluetooth LED string l
 
 ## Supported Devices
 
-This integration works with Hello Fairy Bluetooth LED string lights that advertise with the name pattern `Hello Fairy-*`.  These used to be sold directly under the "Hello Fairy" brand; now I seem to find them under different names such as "Minetom". I'm not sure if the bluetooth identifier has changed as well, but hopefully these will be autodetected as well. If your Bluetooth string lights are controlled via the Hello Fairy app, they will likely work with this integration.
+This integration works with Hello Fairy Bluetooth LED string lights that advertise with the name pattern `Hello Fairy-*`. These used to be sold directly under the "Hello Fairy" brand; now I seem to find them under different names such as "Minetom". I'm not sure if the bluetooth identifier has changed as well, but hopefully these will be autodetected as well. If your Bluetooth string lights are controlled via the Hello Fairy app, they will likely work with this integration.
 
 Some curtain lights advertise no Bluetooth name at all, only a MAC-embedded service UUID matching `49535343-<mac>-9fafd205e455`. These are not discovered automatically, but can be added with **Add Integration**, where they are listed as `Hello Fairy-XXXX` (the last four characters of the Bluetooth address).
 
@@ -31,17 +31,20 @@ These lights are controlled via Bluetooth Low Energy. Your Home Assistance insta
 Choose one of the following methods to install the integration:
 
 A. Install via HACS (Recommended)
-   - Open Home Assistant and click on **HACS** in the sidebar.
-   - Search for **"Hello Fairy"** and select it.
-   - Click **"Download"**.
+
+- Open Home Assistant and click on **HACS** in the sidebar.
+- Search for **"Hello Fairy"** and select it.
+- Click **"Download"**.
 
 B. Install manually
-   - Copy the `custom_components/hello_fairy_ble` folder to your Home Assistant `config/custom_components/` directory
+
+- Copy the `custom_components/hello_fairy_ble` folder to your Home Assistant `config/custom_components/` directory
 
 ### 2. Configure
-   - **Restart Home Assistant**.
-   - After restarting, navigate to **Settings > Devices & Services**.
-   - Click **"Add Integration"**, find **"Hello Fairy Bluetooth Lights"**, and follow the prompts.
+
+- **Restart Home Assistant**.
+- After restarting, navigate to **Settings > Devices & Services**.
+- Click **"Add Integration"**, find **"Hello Fairy Bluetooth Lights"**, and follow the prompts.
 
 The integration uses [Bluetooth discovery](https://www.home-assistant.io/integrations/bluetooth/) to automatically find Hello Fairy devices within Bluetooth range.
 
@@ -83,7 +86,7 @@ Single-row string lights that report DIY type 1 (for example model `M4`, firmwar
 your own multi-colour patterns, like the DIY patterns made in the Hello Fairy app.
 
 **Saved patterns appear as light effects.** Open **Settings → Devices & services → Hello Fairy → Configure**
-and choose *Add a pattern*. Give it a name, colours, a fill, a motion, speed and brightness. The name then
+and choose _Add a pattern_. Give it a name, colours, a fill, a motion, speed and brightness. The name then
 appears in the light's effect list, so dashboards and automations use the normal action:
 
 ```yaml
@@ -145,11 +148,11 @@ per packet (ESPHome proxies write 509). A failed upload is not retried.
 Changing brightness while a pattern from HA shows re-uploads it at the new brightness. A pattern made in the
 phone app can't be dimmed from HA (the preset command would replace it).
 
-***
+---
 
 # Technical Implementation
 
-This integration implements the Hello Fairy protocol I initially worked out for an [ESPHome project](https://community.home-assistant.io/t/control-hello-fairy-ble-string-lights-with-esphome/818595). My conclusion there is that really I should have written a Home Assistant *Integration* rather than custom ESP32 yaml; not only is all the send/ack/notify stuff already mostly handled in the HA libraries, but also you get to use any/all of your Bluetooth proxies (e.g. ESP32's configured with esphome.bluetooth-proxy) automatically, instead of hard-coding a specific MAC into a specific ESP.
+This integration implements the Hello Fairy protocol I initially worked out for an [ESPHome project](https://community.home-assistant.io/t/control-hello-fairy-ble-string-lights-with-esphome/818595). My conclusion there is that really I should have written a Home Assistant _Integration_ rather than custom ESP32 yaml; not only is all the send/ack/notify stuff already mostly handled in the HA libraries, but also you get to use any/all of your Bluetooth proxies (e.g. ESP32's configured with esphome.bluetooth-proxy) automatically, instead of hard-coding a specific MAC into a specific ESP.
 
 So, a year later, here is that integration (my first).
 
@@ -226,7 +229,7 @@ For troubleshooting, close the phone app if it holds the Bluetooth connection an
 
 ### Device Not Discovered
 
-1. Ensure the Hello Fairy lights are powered on and *not already connected to your phone app*
+1. Ensure the Hello Fairy lights are powered on and _not already connected to your phone app_
 2. Try power cycling the Hello Fairy lights
 3. If you use an ESPHome Bluetooth proxy, it can be left holding the connection after Home Assistant restarts, so the lights stop advertising. Reload the proxy under **Settings → Devices & services → ESPHome** (or power cycle the lights), then set **Idle Bluetooth disconnect delay** to a few seconds so it doesn't happen again
 4. Check that Bluetooth is enabled on your Home Assistant host or Bluetooth proxies
@@ -248,6 +251,43 @@ logger:
 1. Make sure the device is turned on before applying effects
 2. Some effects may take a moment to activate
 3. Try switching between color mode and effect mode
+
+## Captured BSL78A curtain controls
+
+The fork adds profile-scoped support for the captured `BSL78A` / firmware `4.5.1` two-curtain controller (400 LEDs, 20x20 per curtain). The exact device identity, command framing and vectors were revalidated from original vendor-app captures; the derived vectors are covered by the codec tests.
+
+- Power, brightness, HSV and preset controls reuse the existing light entity but use the captured outgoing frame terminators for this profile. Legacy string-light and `25025` curtain framing is unchanged.
+- Two switches expose image flip and the physical remote. Their state is read with the captured `E0/00` and `0F/00` queries; write echoes are also parsed, so `device_confirmed: true` reflects a device reply, not a guess.
+- Actions `hello_fairy_ble.curtain_set_builtin_picture`, `hello_fairy_ble.curtain_set_music`, `hello_fairy_ble.curtain_sync_clock`, `hello_fairy_ble.curtain_configure_group` and `hello_fairy_ble.curtain_release_group` send the captured command bytes. Numeric picture fields (including speed at D8 offset 2) and clock offsets are not claimed to have verified visual meaning; physical behaviour has not been verified.
+- Native text and custom static-image uploads remain out of scope for this increment; no placeholder entities or actions are added.
+
+Original packet captures stay private and are not part of this repository. No capture or vendor code is required to run the integration.
+
+## Native curtain text
+
+The `hello_fairy_ble.native_text` action uploads short text through the controller's own DD/D3 text path. The captured sequence (DD setup, D3 configuration with acknowledgement, DD text, DD activation) is reproduced exactly; software bitmap text in Curtain Studio is a separate, unchanged feature and is never presented as native text.
+
+- Text is limited to 1–15 ASCII printable characters because those are the glyphs and lengths present in the capture. Unsupported input is rejected before any write.
+- `colour` must be one of the three captured D3 configurations: `[150,120,90]`, `[30,60,90]` or `[30,0,150]`.
+- Only per-curtain native text is implemented. Native spanning text across grouped curtains has no captured evidence and is not claimed.
+- Successful action completion means all four writes and the D3 acknowledgement completed; visible glyph output has not been physically verified.
+
+## Static curtain images
+
+`hello_fairy_ble.static_image` uploads one static 20x20 image using the captured A6/D0/DA sequence: 13 packets of 30 pixel records plus one final packet of 10, addressing all 400 pixels exactly once. `hello_fairy_ble.static_group_image` splits a 40x20 canvas into two ordered 20x20 tiles and uploads them sequentially.
+
+- Provide 400 (or 800 for the group) protocol colour bytes, or RGB triples that are converted to the controller's one-byte hue/white/off format.
+- Optional rotation/flip corrections are applied once before column-major wire addressing.
+- A 95-byte DA packet capacity check runs on the active HA proxy connection before any write; there is no small-packet fallback and no automatic replay of an uncertain transfer.
+- Images are static only. No animation upload, frame sequencing, playlist, editor or URL fetching is added.
+
+## Virtual curtain groups
+
+Create a group with **Settings → Devices & services → Add Integration → Hello Fairy Bluetooth Lights → Add a curtain group (virtual device)**. Select the already-added curtains, then set their left-to-right order in the next step. **Reconfigure** the group entry later to change membership or ordering.
+
+The group appears as its own device with a light entity and picture **direction**, **speed** and **brightness** number entities. Each change retransmits the complete captured D8 picture configuration to all members and reports partial failures rather than whole-group success. The native group command (`20`) is reapplied after setup/reload once the profile is verified.
+
+The older `hello_fairy_ble.curtain_configure_group` service and per-device options flow remain for compatibility, but the virtual group entry is the preferred method.
 
 ### Light Flickering While Connected
 

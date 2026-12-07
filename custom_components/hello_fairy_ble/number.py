@@ -35,11 +35,15 @@ async def async_setup_entry(
                     ("picture_variant", 0, 255),
                     ("speed", 0, 100),
                     ("brightness", 0, 100),
-                    ("music_sensitivity", 1, 100),
                 )
             ]
         )
-        async_add_entities([HelloFairyTimerNumber(hass, config_entry, True)])
+        async_add_entities(
+            [
+                HelloFairyGroupMusicNumber(hass, config_entry),
+                HelloFairyTimerNumber(hass, config_entry, True),
+            ]
+        )
         return
     data: RuntimeData = config_entry.runtime_data
     coordinator = data.coordinator
@@ -229,6 +233,9 @@ class HelloFairyMusicNumber(NumberEntity):
         if not self._attr_native_min_value <= number <= self._attr_native_max_value:
             raise ValueError(f"{self._control} out of range")
         state = ensure_group_state(self.hass, self._entry.entry_id)
+        # Update the cached value before sending so the new value is transmitted,
+        # not the previous one.
+        state[self._control] = number
         await self.coordinator.set_curtain_music(
             state["music_style"],
             state["music_sensitivity"],
@@ -237,7 +244,6 @@ class HelloFairyMusicNumber(NumberEntity):
             state["music_saturation"],
             state["auto_color"],
         )
-        state[self._control] = number
         set_mode(self.hass, self._entry.entry_id, "Sound")
         self.async_write_ha_state()
 
