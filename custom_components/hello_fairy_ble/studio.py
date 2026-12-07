@@ -24,7 +24,7 @@ from .library import async_setup_library
 from .native_service import async_setup_native
 from .string_studio import async_setup_string_studio, device_kind, reported_led_count
 
-VERSION = "2.1.1"
+VERSION = "2.2.0"
 PANEL_PATH = "hello-fairy-studio"
 # Hidden alias that opens the same panel with a string light selected (the 2.1.x fork
 # registered a separate String Studio panel here).

@@ -2,9 +2,12 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
-## Unreleased
+## 2.2.0
 
-- Add string-light patterns for single-row DIY type 1 string lights (e.g. model M4, firmware 3.1.2):
+- Bump the integration, Studio header and browser module cache versions to 2.2.0.
+- Allowlist firmware `4.7.2` on `25025` 400-LED 20x20 curtains (`("25025", "4.7.2", 400, 20, 20, 3)`) in `is_researched_profile()` after verifying its `AA 00` capability payload reports `music_mode: 3` (#16).
+- Raise the preset number entity and `set_preset()` limit from `58` to `128`, emit an immediate `_update_callback()` in `set_preset()`, preserve `current_preset` across `set_power(False)`, and restore the last known preset across Home Assistant restarts via `RestoreEntity` (#20).
+- Add string-light patterns for single-row DIY type 1 string lights (#18, e.g. model M4, firmware 3.1.2):
   - New `hello_fairy_ble.set_string_pattern` action: colours as text (names, `#RRGGBB`, `hNNN` hues, `white`,
     `off`, `*N` runs), repeat or stretch fill, motion (still, scroll forward/backward, blink, breathe), speed,
     brightness, an optional `pattern` to show a saved one and `save_as` (admin only) to save it.

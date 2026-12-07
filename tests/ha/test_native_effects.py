@@ -6,6 +6,10 @@ https://github.com/tonylofgren/aurora-smart-home
 
 import pytest
 
+from custom_components.hello_fairy_ble.native_capabilities import (
+    decode_extensions,
+    is_researched_profile,
+)
 from custom_components.hello_fairy_ble.native_effects import (
     build_music_command,
     build_scene_speed_command,
@@ -118,3 +122,17 @@ def test_music_status_exact_length_checksum_and_status_type():
     assert decode_music_status(packet[:-1] + bytes([packet[-1] ^ 1])) is None
     assert decode_music_status(build_packet(3, packet[3:-1])) is None
     assert decode_music_status(build_packet(1, packet[3:-1] + b"\x00")) is None
+
+
+def test_researched_profiles_and_472_device_info_extensions():
+    base = {"model": "25025", "led_count": 400, "columns": 20, "rows": 20, "diy_type": 3}
+    assert is_researched_profile({**base, "firmware": "4.6.0"}) is True
+    assert is_researched_profile({**base, "firmware": "4.7.2"}) is True
+    assert is_researched_profile({**base, "model": "BSL78A", "firmware": "4.4.1"}) is False
+    assert is_researched_profile(None) is False
+
+    raw_472 = bytes.fromhex(
+        "aa 00 1f 34 2e 37 2e 32 32 35 30 32 35 00 00 00 00 00 00 00 00 00 00 "
+        "01 90 14 01 14 02 03 02 07 08 03 93"
+    )
+    assert decode_extensions(raw_472) == {"music_mode": 3}

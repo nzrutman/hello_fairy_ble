@@ -10,6 +10,7 @@ from bleak.backends.device import BLEDevice
 from homeassistant.components.number import NumberMode
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EntityCategory
+from homeassistant.core import State
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -476,3 +477,50 @@ async def test_options_flow_idle_disconnect_wires_coordinator_and_diagnostics(ha
         finally:
             entry.runtime_data = None
             await coordinator.async_shutdown()
+
+
+async def test_preset_number_max_128_and_restore_entity(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"address": ADDRESS, "name": "Test Curtain"},
+        state=ConfigEntryState.SETUP_IN_PROGRESS,
+    )
+    entry.add_to_hass(hass)
+    coordinator = _make_light_coordinator(hass)
+    coordinator.set_preset = AsyncMock()
+    coordinator.data.mode = None
+    coordinator.data.current_preset = None
+    entry.runtime_data = integration.RuntimeData(coordinator, Mock())
+
+    added = []
+    await number_async_setup_entry(hass, entry, added.extend)
+    preset_entity = added[0]
+    assert isinstance(preset_entity, HelloFairyPresetNumber)
+    preset_entity.hass = hass
+    assert preset_entity.native_max_value == 128
+
+    with patch.object(
+        preset_entity,
+        "async_get_last_state",
+        AsyncMock(return_value=State("number.test_curtain_preset", "111")),
+    ):
+        await preset_entity.async_added_to_hass()
+    assert preset_entity.native_value == 111.0
+
+    with patch(
+        "custom_components.hello_fairy_ble.number.async_stop_playlist", AsyncMock()
+    ) as stop_mock:
+        await preset_entity.async_set_native_value(111)
+        stop_mock.assert_awaited_once()
+        coordinator.set_preset.assert_awaited_once_with(111)
+        assert preset_entity._restored_preset is None
+
+        stop_mock.reset_mock()
+        coordinator.set_preset.reset_mock()
+        await preset_entity.async_set_native_value(129)
+        stop_mock.assert_not_awaited()
+        coordinator.set_preset.assert_not_awaited()
+
+    coordinator.data.mode = 1
+    coordinator.data.current_preset = None
+    assert preset_entity.native_value is None

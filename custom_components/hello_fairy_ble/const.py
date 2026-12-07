@@ -17,6 +17,7 @@ CMD_COLOR_PRESET = 0x03
 CMD_SPEED = 0x0C
 MODE_COLOR = 0x01
 MODE_PRESET = 0x02
+MAX_PRESET = 128
 
 CONF_IDLE_DISCONNECT_SECONDS = "idle_disconnect_seconds"
 # The device profile (model, firmware, LED layout) the light last reported, kept

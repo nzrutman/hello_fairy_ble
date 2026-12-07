@@ -41,6 +41,7 @@ from .const import (
     COMMAND_CHARACTERISTIC_UUID,
     DEFAULT_IDLE_DISCONNECT_SECONDS,
     EFFECT_PRESETS,
+    MAX_PRESET,
     MODE_COLOR,
     MODE_PRESET,
     NOTIFY_CHARACTERISTIC_UUID,
@@ -72,7 +73,7 @@ from .string_protocol import (
 
 _LOGGER = logging.getLogger(__name__)
 
-PATCH_VERSION = "2.1.1"
+PATCH_VERSION = "2.2.0"
 PIXEL_WRITE_DELAY = 0.30  # Capture: successive DA writes 298..309 ms apart.
 DRAW_MODE_SETTLE_DELAY = 0.25  # Capture: D0(00) to first DA = 250.990 ms.
 CACHE_REFRESH_SETTLE_DELAY = 1.5  # Allow peripheral/proxy to resume advertising after disconnect.
@@ -737,11 +738,10 @@ class HelloFairyAPI(NativeControls):
         self.state = state
         self._in_draw_mode = False
         if not state:
-            # If turning off, clear color/brightness state
+            # If turning off, clear color/brightness state; keep current_preset for UI/RestoreEntity.
             self.brightness = None
             self.color = None
             self.hsv = None
-            self.current_preset = None
             self.mode = None
 
     def _release_string_pattern(self) -> None:
@@ -861,12 +861,12 @@ class HelloFairyAPI(NativeControls):
         return is_string_profile(self._device_info)
 
     async def set_preset(self, preset: int, *, brightness: int | None = None):
-        """Set preset effect (1-58)."""
+        """Set preset effect (1-128)."""
         if not self.state:
             await self.set_power(True)
             await asyncio.sleep(0.1)
 
-        preset = max(1, min(58, preset))
+        preset = max(1, min(MAX_PRESET, preset))
         target_brightness = (
             max(0, min(100, brightness))
             if brightness is not None
@@ -893,6 +893,7 @@ class HelloFairyAPI(NativeControls):
         self.color = None
         self.hsv = None
         self._release_string_pattern()
+        self._update_callback()
 
     async def set_speed(self, speed: int) -> None:
         """Set preset speed (0-100)."""
