@@ -13,6 +13,7 @@ Release **2.2.0**, based on `main` (`43640cb`).
 
 New 2.2.0 test coverage in `tests/ha/` exercises:
 - `25025 / 4.7.2` researched profile acceptance alongside `25025 / 4.6.0`, rejection of unresearched profiles, and `decode_extensions()` parsing `{"music_mode": 3}` from the captured `25025 / 4.7.2` `AA 00` notification (#16).
+- `BSL78A` (`4.4.1` and `4.5.1`) researched profile acceptance, `has_valid_extensions()` / `is_music_supported()` handling for `BSL78A` `AA 00` replies that omit tag `08` (`01 07`), fail-closed rejection of malformed extension tails, and end-to-end `set_native("music", ...)` readback on `BSL78A` (#15, #23).
 - Curtain preset range `1-130`, `set_preset()` immediate `_update_callback()`, protection against remapped 20x20 curtain `AA 01` status notifications overwriting a selected preset, preservation of `current_preset` on `set_power(False)`, and `HelloFairyPresetNumber` `RestoreEntity` persistence across restarts (#20).
 - All string-light pattern, `set_string_pattern`, saved effect, Configure options menu, `device_profile` persistence, and unified Hello Fairy Studio tests merged in #18.
 

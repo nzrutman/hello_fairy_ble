@@ -6,8 +6,11 @@ https://github.com/tonylofgren/aurora-smart-home
 
 import pytest
 
+from custom_components.hello_fairy_ble.diy_controls import decode_device_info
 from custom_components.hello_fairy_ble.native_capabilities import (
     decode_extensions,
+    has_valid_extensions,
+    is_music_supported,
     is_researched_profile,
 )
 from custom_components.hello_fairy_ble.native_effects import (
@@ -128,7 +131,13 @@ def test_researched_profiles_and_472_device_info_extensions():
     base = {"model": "25025", "led_count": 400, "columns": 20, "rows": 20, "diy_type": 3}
     assert is_researched_profile({**base, "firmware": "4.6.0"}) is True
     assert is_researched_profile({**base, "firmware": "4.7.2"}) is True
-    assert is_researched_profile({**base, "model": "BSL78A", "firmware": "4.4.1"}) is False
+    assert is_researched_profile({**base, "model": "BSL78A", "firmware": "4.4.1"}) is True
+    assert is_researched_profile({**base, "model": "BSL78A", "firmware": "4.5.1"}) is True
+    assert is_researched_profile({**base, "model": "BSL78A", "firmware": "9.9.9"}) is False
+    assert (
+        is_researched_profile({**base, "led_count": 300, "model": "BSL78A", "firmware": "4.4.1"})
+        is False
+    )
     assert is_researched_profile(None) is False
 
     raw_472 = bytes.fromhex(
@@ -136,3 +145,34 @@ def test_researched_profiles_and_472_device_info_extensions():
         "01 90 14 01 14 02 03 02 07 08 03 93"
     )
     assert decode_extensions(raw_472) == {"music_mode": 3}
+    assert has_valid_extensions(raw_472) is True
+
+
+def test_bsl78a_captured_device_info_and_music_support():
+    bsl78a_451_raw = bytes.fromhex(
+        "aa001d342e352e3142534c37384100000000000000000001901401140203010715"
+    )
+    info = decode_device_info(bsl78a_451_raw)
+    assert info == {
+        "firmware": "4.5.1",
+        "model": "BSL78A",
+        "led_count": 400,
+        "columns": 20,
+        "rows": 20,
+        "diy_type": 3,
+    }
+    assert decode_extensions(bsl78a_451_raw) == {}
+    assert has_valid_extensions(bsl78a_451_raw) is True
+
+    info_441 = {**info, "firmware": "4.4.1"}
+    assert is_music_supported(info_441, {}, extensions_valid=True) is True
+    assert is_music_supported(info, {}, extensions_valid=True) is True
+    assert is_music_supported(info_441, {"music_mode": 1}, extensions_valid=True) is True
+    assert is_music_supported(info_441, {"music_mode": 3}, extensions_valid=True) is True
+    assert is_music_supported(info_441, {}, extensions_valid=False) is False
+    assert is_music_supported(info_441, {"music_mode": 0}, extensions_valid=True) is False
+    assert is_music_supported(info_441, {"music_mode": 2}, extensions_valid=True) is False
+
+    info_25025 = {**info, "model": "25025", "firmware": "4.6.0"}
+    assert is_music_supported(info_25025, {}, extensions_valid=True) is False
+    assert is_music_supported(info_25025, {"music_mode": 3}, extensions_valid=True) is True

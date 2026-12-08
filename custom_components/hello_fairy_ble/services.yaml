@@ -315,7 +315,7 @@ playlist_resume:
 
 native_control:
   name: Native curtain control
-  description: Explicit experimental native action for the researched 25025 firmware 4.6.0 curtain. Inspect first. Mutations stop Studio background playback, run once, and require device readback; physical confirmation is separate. See STUDIO_GUIDE.md.
+  description: Explicit experimental native action for researched 25025 (4.6.0 / 4.7.2) and BSL78A (4.4.1 / 4.5.1) 20x20 curtains. Inspect first. Mutations stop Studio background playback, run once, and require device readback; physical confirmation is separate. See STUDIO_GUIDE.md.
   fields:
     address:
       name: One configured curtain address
