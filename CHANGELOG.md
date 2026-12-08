@@ -8,10 +8,11 @@
 - Add profile-specific command framing for BSL78A firmware 4.5.1. Identify the controller on a new connection before selecting the checksum (#23).
 - Add captured picture, microphone music, clock, flip, and remote controls. Include flip and remote readback tests (#24, #25).
 - Add the native text and static image actions, including a two-curtain static canvas (#26, #27).
-- Add virtual curtain groups with ordered membership and group light and control entities, and document the captured capabilities (#28, #29). Thanks to @timlaing for the protocol research, implementation, and tests.
+- Add virtual curtain groups with ordered membership and group light and control entities, and document the captured capabilities (#28, #29).
 - Keep the Preset number entity and its restored values alongside the new controls. Apply new preset reports on identified string lights.
+- Enable built-in microphone music mode on BSL78A firmware `4.4.1` 400-LED 20x20 curtains (DIY type 3), including valid device-info replies without a microphone tag. (#15).
 
-- Enable built-in microphone music mode on BSL78A firmware `4.4.1` 400-LED 20x20 curtains (DIY type 3), including valid device-info replies without a microphone tag. Thanks to @jonasseiterle for testing music mode on hardware (#15).
+Thanks to **Tim Laing (@timlaing)** for the BSL78A 4.5.1 captures, protocol research, implementation, tests, and documentation (#23 through #29), **Nathan Rutman (@nzrutman)** for the Studio screenshot (#32), and **@jonasseiterle** for reporting the 4.4.1 issue and checking music mode 1 on hardware (#15).
 
 ## 2.2.0
 
