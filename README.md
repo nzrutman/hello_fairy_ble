@@ -2,7 +2,7 @@
 
 Control Hello Fairy string lights and curtains locally over Bluetooth. Use them like any Home Assistant light: turn them on or off, pick a color, dim them, or choose an animated effect. On supported models, **Hello Fairy Studio** also lets you paint patterns along a string or design pictures, animations, and playlists for one or more curtains.
 
-![Hello Fairy string lights](string.jpg)
+![Hello Fairy string lights](string.jpg) ![Hello Fairy Studio](string_studio.jpg)
 
 ## Requirements and compatible devices
 
