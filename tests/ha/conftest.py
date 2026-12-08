@@ -70,6 +70,9 @@ def client(api):
     c.write_gatt_char = AsyncMock(side_effect=write)
     c.characteristic = characteristic
     api._client = c
+    # Ordinary-command tests assume an already established connection whose
+    # profile has been read; capability-query tests reset this explicitly.
+    api._info_client = c
     return c
 
 

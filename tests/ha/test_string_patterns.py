@@ -215,7 +215,8 @@ async def test_set_string_pattern_uploads_full_pattern(no_sleep):
     result = await api.set_string_pattern(pattern, name="Deck")
 
     assert result == {"led_count": 50, "packets": 1}
-    assert written[0].hex() == "aa0000aa"  # device info first
+    # Profile identification probes the captured framing first, then legacy.
+    assert written[0].hex() in ("aa0000bb", "aa0000aa")
     sent = [p.hex() for p in written[1:]]
     expected_pixels = build_pixel_packets([0] * 25 + [120] * 25)[0].hex()
     assert sent == [

@@ -19,6 +19,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_IDLE_DISCONNECT_SECONDS,
@@ -28,7 +29,10 @@ from .const import (
     EFFECT_PRESETS,
 )
 from .coordinator import HelloFairyCoordinator
+from .curtain_protocol import static_colour
 from .diy_controls import build_playback_commands
+from .group_state import ensure_group_state
+from .orientation import transform_frame, validate_orientation
 from .pixel_protocol import (
     MATRIX_HEIGHT,
     MATRIX_WIDTH,
@@ -51,7 +55,14 @@ _LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-PLATFORMS: list[Platform] = [Platform.LIGHT, Platform.NUMBER, Platform.BUTTON]
+PLATFORMS: list[Platform] = [
+    Platform.LIGHT,
+    Platform.NUMBER,
+    Platform.BUTTON,
+    Platform.SWITCH,
+    Platform.SELECT,
+    Platform.BINARY_SENSOR,
+]
 
 SERVICE_ENTER_DRAW_MODE = "enter_draw_mode"
 SERVICE_CLEAR_MATRIX = "clear_matrix"
@@ -60,6 +71,18 @@ SERVICE_SET_FRAME = "set_frame"
 SERVICE_SET_VIRTUAL_FRAME = "set_virtual_frame"
 SERVICE_TEST_PATTERN = "test_pattern"
 SERVICE_REFRESH_STATUS = "refresh_status"
+SERVICE_CURTAIN_CLOCK = "curtain_sync_clock"
+SERVICE_CURTAIN_PICTURE = "curtain_set_builtin_picture"
+SERVICE_CURTAIN_MUSIC = "curtain_set_music"
+SERVICE_NATIVE_TEXT = "native_text"
+SERVICE_STATIC_IMAGE = "static_image"
+SERVICE_STATIC_GROUP_IMAGE = "static_group_image"
+SERVICE_GROUP_POWER = "curtain_group_power"
+SERVICE_GROUP_PICTURE = "curtain_group_picture"
+SERVICE_GROUP_TIMER = "curtain_group_timer"
+SERVICE_GROUP_MODE = "curtain_group_mode"
+SERVICE_CURTAIN_GROUP = "curtain_configure_group"
+SERVICE_CURTAIN_UNGROUP = "curtain_release_group"
 
 ATTR_ADDRESS = "address"
 ATTR_ADDRESSES = "addresses"
@@ -108,6 +131,126 @@ PLAYBACK_SCHEMA = vol.Schema(
     }
 )
 TEST_PATTERN_SCHEMA = vol.Schema({vol.Required(ATTR_ADDRESS): cv.string})
+CURTAIN_CLOCK_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_ADDRESS): cv.string,
+        vol.Optional("epoch"): vol.All(vol.Coerce(int), vol.Range(min=0, max=0xFFFFFFFF)),
+        vol.Optional("sign"): vol.In((0, 1)),
+        vol.Optional("offset_minutes"): vol.All(vol.Coerce(int), vol.Range(min=0, max=1439)),
+    }
+)
+CURTAIN_PICTURE_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_ADDRESS): cv.string,
+        vol.Required("primary"): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+        vol.Required("variant"): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+        vol.Required("speed"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Required("direction"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Required("brightness"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+    }
+)
+CURTAIN_MUSIC_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_ADDRESS): cv.string,
+        vol.Required("mode"): vol.All(vol.Coerce(int), vol.Range(min=1, max=4)),
+        vol.Required("sensitivity"): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
+        vol.Required("brightness"): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
+        vol.Required("hue"): vol.All(vol.Coerce(int), vol.Range(min=0, max=360)),
+        vol.Required("saturation"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Required("auto_color"): cv.boolean,
+    }
+)
+_RGB_TRIPLE = vol.All(cv.ensure_list, vol.Length(min=3, max=3), [vol.Coerce(int)])
+
+GROUP_POWER_SCHEMA = vol.Schema(
+    {
+        vol.Required("addresses"): vol.All(cv.ensure_list, vol.Length(min=1, max=8)),
+        vol.Required("state"): cv.boolean,
+        vol.Optional("force", default=True): cv.boolean,
+    }
+)
+GROUP_TIMER_SCHEMA = vol.Schema(
+    {
+        vol.Required("addresses"): vol.All(cv.ensure_list, vol.Length(min=1, max=8)),
+        vol.Required("seconds"): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
+    }
+)
+
+GROUP_MODE_SCHEMA = vol.Schema(
+    {
+        vol.Required("addresses"): vol.All(cv.ensure_list, vol.Length(min=1, max=8)),
+        vol.Required("mode"): vol.In(("Color", "Picture", "Sound")),
+        vol.Optional("primary", default=1): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+        vol.Optional("variant", default=1): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+        vol.Optional("speed", default=100): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Optional("direction", default=4): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Optional("brightness", default=100): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=100)
+        ),
+        vol.Optional("hue", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=360)),
+        vol.Optional("saturation", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Optional("value", default=100): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Optional("music_mode", default=4): vol.All(vol.Coerce(int), vol.Range(min=1, max=4)),
+        vol.Optional("music_sensitivity", default=50): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=100)
+        ),
+        vol.Optional("auto_color", default=True): cv.boolean,
+    }
+)
+
+GROUP_PICTURE_SCHEMA = vol.Schema(
+    {
+        vol.Required("addresses"): vol.All(cv.ensure_list, vol.Length(min=1, max=8)),
+        vol.Required("primary"): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+        vol.Required("variant"): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+        vol.Required("speed"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Required("direction"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Required("brightness"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+    }
+)
+
+STATIC_IMAGE_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_ADDRESS): cv.string,
+        vol.Exclusive("pixels", "image"): vol.All(
+            cv.ensure_list, vol.Length(min=400, max=400), [vol.Coerce(int)]
+        ),
+        vol.Exclusive("rgb", "image"): vol.All(
+            cv.ensure_list, vol.Length(min=400, max=400), [_RGB_TRIPLE]
+        ),
+        vol.Optional("orientation"): vol.Schema(dict),
+    }
+)
+STATIC_GROUP_IMAGE_SCHEMA = vol.Schema(
+    {
+        vol.Required("addresses"): vol.All(cv.ensure_list, vol.Length(min=1, max=8)),
+        vol.Exclusive("pixels", "image"): vol.All(
+            cv.ensure_list, vol.Length(min=800, max=800), [vol.Coerce(int)]
+        ),
+        vol.Exclusive("rgb", "image"): vol.All(
+            cv.ensure_list, vol.Length(min=800, max=800), [_RGB_TRIPLE]
+        ),
+        vol.Optional("orientations"): [vol.Schema(dict)],
+    }
+)
+
+NATIVE_TEXT_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_ADDRESS): cv.string,
+        vol.Required("text"): cv.string,
+        vol.Required("colour"): vol.All(
+            cv.ensure_list,
+            vol.Length(min=3, max=3),
+            [vol.All(vol.Coerce(int), vol.Range(min=0, max=255))],
+        ),
+    }
+)
+CURTAIN_GROUP_SCHEMA = vol.Schema(
+    {
+        vol.Required("addresses"): vol.All(cv.ensure_list, vol.Length(min=1, max=8)),
+        vol.Optional("flag"): vol.In((0, 1)),
+    }
+)
 SERVICE_SET_STRING_PATTERN = "set_string_pattern"
 SET_STRING_PATTERN_SCHEMA = vol.Schema(
     {
@@ -144,6 +287,8 @@ def _normalize_address(address: str) -> str:
 def _coordinator_for_address(hass: HomeAssistant, address: str) -> HelloFairyCoordinator:
     wanted = _normalize_address(address)
     for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.data.get("entry_type") == "group":
+            continue
         runtime = getattr(entry, "runtime_data", None)
         if isinstance(runtime, RuntimeData):
             coordinator = runtime.coordinator
@@ -152,6 +297,18 @@ def _coordinator_for_address(hass: HomeAssistant, address: str) -> HelloFairyCoo
     raise ValueError(
         f"Hello Fairy device {address!r} is not configured. Add it in Settings > Devices & services first."
     )
+
+
+def _static_pixels(data: dict, count: int) -> list[int]:
+    """Convert bounded RGB triples or protocol colour bytes to one frame."""
+    if "rgb" in data:
+        return [static_colour(*triple) for triple in data["rgb"]]
+    if "pixels" in data:
+        pixels = list(data["pixels"])
+        if len(pixels) != count:
+            raise ValueError(f"expected {count} pixel values, got {len(pixels)}")
+        return pixels
+    raise ValueError("provide exactly one of pixels or rgb")
 
 
 def _normalize_color(value: Any) -> int:
@@ -376,6 +533,264 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
         await coordinator.request_status()
 
+    @_service_handler
+    async def handle_curtain_clock(call: ServiceCall) -> None:
+        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+        epoch = call.data.get("epoch")
+        if epoch is None:
+            epoch = int(dt_util.utcnow().timestamp())
+        await coordinator.sync_curtain_clock(
+            epoch,
+            sign=call.data.get("sign", 0),
+            offset_minutes=call.data.get("offset_minutes", 0),
+        )
+
+    @_service_handler
+    async def handle_curtain_picture(call: ServiceCall) -> None:
+        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+        await coordinator.set_builtin_picture(
+            call.data["primary"],
+            call.data["variant"],
+            call.data["speed"],
+            call.data["direction"],
+            call.data["brightness"],
+        )
+
+    @_service_handler
+    async def handle_curtain_music(call: ServiceCall) -> None:
+        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+        await coordinator.set_curtain_music(
+            call.data["mode"],
+            call.data["sensitivity"],
+            call.data["brightness"],
+            call.data["hue"],
+            call.data["saturation"],
+            call.data["auto_color"],
+        )
+
+    @_service_handler
+    async def handle_native_text(call: ServiceCall) -> None:
+        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+        await coordinator.set_native_text(call.data["text"], tuple(call.data["colour"]))
+
+    @_service_handler
+    async def handle_static_image(call: ServiceCall) -> None:
+        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+        frame = _static_pixels(call.data, 400)
+        orientation = validate_orientation(call.data.get("orientation"))
+        await coordinator.upload_static_frame(transform_frame(frame, orientation))
+
+    @_service_handler
+    async def handle_static_group_image(call: ServiceCall) -> None:
+        addresses = [address.strip().upper() for address in call.data["addresses"]]
+        if len(set(addresses)) != len(addresses):
+            raise ServiceValidationError("Group members must be distinct devices")
+        if len(addresses) != 2:
+            raise ValueError("the captured group canvas supports exactly two curtains")
+        # 40x20 row-major canvas: schema enforces exactly 800 colour values.
+        canvas = _static_pixels(call.data, 800)
+        frames = split_virtual_frame(canvas, 2)
+        orientations = call.data.get("orientations", [{} for _ in addresses])
+        if len(orientations) != len(addresses):
+            raise ValueError("orientations must match the address count")
+        completed: list[str] = []
+        for role, (address, tile) in enumerate(zip(addresses, frames)):
+            coordinator = _coordinator_for_address(hass, address)
+            corrected = transform_frame(tile, validate_orientation(orientations[role]))
+            try:
+                await coordinator.upload_static_frame(corrected)
+            except Exception as err:
+                raise ServiceValidationError(
+                    f"Static group upload partially completed; sent to {completed}; "
+                    f"failed at {address}: {err}"
+                ) from err
+            completed.append(address)
+
+    @_service_handler
+    async def handle_group_mode(call: ServiceCall) -> None:
+        completed: list[str] = []
+        mode = call.data["mode"]
+        for address in call.data["addresses"]:
+            coordinator = _coordinator_for_address(hass, address)
+            try:
+                if mode == "Color":
+                    await coordinator.set_color_hsv(
+                        call.data["hue"], call.data["saturation"], call.data["value"]
+                    )
+                elif mode == "Picture":
+                    await coordinator.set_builtin_picture(
+                        call.data["primary"],
+                        call.data["variant"],
+                        call.data["speed"],
+                        call.data["direction"],
+                        call.data["brightness"],
+                    )
+                else:
+                    await coordinator.set_curtain_music(
+                        call.data["music_mode"],
+                        call.data["music_sensitivity"],
+                        call.data["brightness"],
+                        call.data["hue"],
+                        call.data["saturation"],
+                        call.data["auto_color"],
+                    )
+            except Exception as err:
+                raise ServiceValidationError(
+                    f"Group mode partially applied; completed {completed}; "
+                    f"failed at {address}: {err}"
+                ) from err
+            completed.append(address)
+
+    @_service_handler
+    async def handle_group_timer(call: ServiceCall) -> None:
+        completed: list[str] = []
+        for address in call.data["addresses"]:
+            coordinator = _coordinator_for_address(hass, address)
+            try:
+                await coordinator.set_native(
+                    "countdown", {"seconds": call.data["seconds"], "power": True}
+                )
+            except Exception as err:
+                raise ServiceValidationError(
+                    f"Group timer partially applied; completed {completed}; "
+                    f"failed at {address}: {err}"
+                ) from err
+            completed.append(address)
+
+    @_service_handler
+    async def handle_group_power(call: ServiceCall) -> None:
+        completed: list[str] = []
+        for address in call.data["addresses"]:
+            coordinator = _coordinator_for_address(hass, address)
+            try:
+                await coordinator.set_power(call.data["state"], force=call.data.get("force", True))
+                if call.data["state"]:
+                    request_status = getattr(coordinator, "request_status", None)
+                    if callable(request_status):
+                        try:
+                            await request_status()
+                        except (TimeoutError, ConnectionError, RuntimeError) as err:
+                            _LOGGER.debug(
+                                "Status refresh after group power-on failed on %s: %s",
+                                address,
+                                err,
+                            )
+            except Exception as err:
+                raise ServiceValidationError(
+                    f"Group power partially applied; completed {completed}; "
+                    f"failed at {address}: {err}"
+                ) from err
+            completed.append(address)
+
+    @_service_handler
+    async def handle_group_picture(call: ServiceCall) -> None:
+        completed: list[str] = []
+        fields = (
+            "primary",
+            "variant",
+            "speed",
+            "direction",
+            "brightness",
+        )
+        for address in call.data["addresses"]:
+            coordinator = _coordinator_for_address(hass, address)
+            try:
+                await coordinator.set_builtin_picture(*(call.data[key] for key in fields))
+            except Exception as err:
+                raise ServiceValidationError(
+                    f"Group picture partially applied; completed {completed}; "
+                    f"failed at {address}: {err}"
+                ) from err
+            completed.append(address)
+
+    @_service_handler
+    async def handle_curtain_group(call: ServiceCall) -> None:
+        addresses = [address.strip().upper() for address in call.data["addresses"]]
+        if len(set(addresses)) != len(addresses):
+            raise ServiceValidationError("Group members must be distinct devices")
+        coordinators = [_coordinator_for_address(hass, address) for address in addresses]
+        flag = call.data.get("flag", 1)
+        # Stable input order defines roles; members are configured sequentially
+        # so the shared proxy connection slots are never over-subscribed.
+        completed: list[str] = []
+        for role, member in enumerate(coordinators):
+            try:
+                await member.configure_native_group(role, len(coordinators), flag)
+            except Exception as err:
+                raise ServiceValidationError(
+                    f"Native group partially configured; completed {completed}; "
+                    f"failed at {addresses[role]}: {err}"
+                ) from err
+            completed.append(addresses[role])
+        for member in coordinators:
+            entry = getattr(member, "config_entry", None)
+            if entry is not None:
+                hass.config_entries.async_update_entry(
+                    entry,
+                    options={**entry.options, "group_members": addresses},
+                )
+
+    @_service_handler
+    async def handle_curtain_ungroup(call: ServiceCall) -> None:
+        addresses = [address.strip().upper() for address in call.data["addresses"]]
+        completed: list[str] = []
+        for address in addresses:
+            coordinator = _coordinator_for_address(hass, address)
+            try:
+                await coordinator.release_native_group()
+            except Exception as err:
+                raise ServiceValidationError(
+                    f"Native group partially released; completed {completed}; "
+                    f"failed at {address}: {err}"
+                ) from err
+            completed.append(address)
+            entry = getattr(coordinator, "config_entry", None)
+            if entry is not None and entry.options.get("group_members"):
+                hass.config_entries.async_update_entry(
+                    entry,
+                    options={**entry.options, "group_members": []},
+                )
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_CURTAIN_CLOCK, handle_curtain_clock, schema=CURTAIN_CLOCK_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_CURTAIN_PICTURE, handle_curtain_picture, schema=CURTAIN_PICTURE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_CURTAIN_MUSIC, handle_curtain_music, schema=CURTAIN_MUSIC_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_NATIVE_TEXT, handle_native_text, schema=NATIVE_TEXT_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_GROUP_MODE, handle_group_mode, schema=GROUP_MODE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_GROUP_TIMER, handle_group_timer, schema=GROUP_TIMER_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_GROUP_POWER, handle_group_power, schema=GROUP_POWER_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_GROUP_PICTURE, handle_group_picture, schema=GROUP_PICTURE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_STATIC_IMAGE, handle_static_image, schema=STATIC_IMAGE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_STATIC_GROUP_IMAGE,
+        handle_static_group_image,
+        schema=STATIC_GROUP_IMAGE_SCHEMA,
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_CURTAIN_GROUP, handle_curtain_group, schema=CURTAIN_GROUP_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_CURTAIN_UNGROUP, handle_curtain_ungroup, schema=CURTAIN_GROUP_SCHEMA
+    )
+
     hass.services.async_register(
         DOMAIN, SERVICE_ENTER_DRAW_MODE, handle_enter_draw_mode, schema=ADDRESS_SCHEMA
     )
@@ -422,21 +837,62 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     return True
 
 
+class _GroupRuntimeCoordinator:
+    """Minimal runtime object for a virtual group entry."""
+
+    async def async_shutdown(self) -> None:
+        return None
+
+
+async def _apply_native_group_intent(hass: HomeAssistant, addresses: list[str]) -> None:
+    """Apply the persisted native group intent after identity checks."""
+    completed: list[str] = []
+    for role, address in enumerate(addresses):
+        try:
+            coordinator = _coordinator_for_address(hass, address)
+            await coordinator.configure_native_group(role, len(addresses), 1)
+        except Exception as err:
+            _LOGGER.warning(
+                "Native group intent partially applied on %s after %s: %s",
+                address,
+                completed,
+                err,
+            )
+            return
+        completed.append(address)
+
+
 async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
     """Set up Hello Fairy integration from a config entry."""
-
-    coordinator = HelloFairyCoordinator(hass, config_entry)
-    await coordinator.async_config_entry_first_refresh()
-
     cancel_update_listener = config_entry.add_update_listener(_async_update_listener)
-    config_entry.runtime_data = RuntimeData(coordinator, cancel_update_listener)
+    is_group = config_entry.data.get("entry_type") == "group"
+
+    if is_group:
+        ensure_group_state(hass, config_entry.entry_id)
+        config_entry.runtime_data = RuntimeData(_GroupRuntimeCoordinator(), cancel_update_listener)
+        hass.async_create_task(
+            _apply_native_group_intent(hass, list(config_entry.data.get("members", [])))
+        )
+    else:
+        coordinator = HelloFairyCoordinator(hass, config_entry)
+        await coordinator.async_config_entry_first_refresh()
+        config_entry.runtime_data = RuntimeData(coordinator, cancel_update_listener)
+
+        members = [
+            str(member).strip().upper() for member in config_entry.options.get("group_members", [])
+        ]
+        if config_entry.data.get("address", "").upper() in members and hasattr(
+            coordinator, "async_maybe_reapply_group"
+        ):
+            hass.async_create_task(coordinator.async_maybe_reapply_group())
 
     try:
         await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
     except BaseException:
         cancel_update_listener()
         config_entry.runtime_data = None
-        await coordinator.async_shutdown()
+        if not is_group:
+            await coordinator.async_shutdown()
         raise
     try:
         await async_register_studio_panel(hass)

@@ -65,7 +65,14 @@ async def test_real_entry_runtime_and_unload(hass, entry):
     ):
         assert await integration.async_setup_entry(hass, entry)
         assert entry.runtime_data.coordinator is coordinator
-        assert [p.value for p in forward.await_args.args[1]] == ["light", "number", "button"]
+        assert [p.value for p in forward.await_args.args[1]] == [
+            "light",
+            "number",
+            "button",
+            "switch",
+            "select",
+            "binary_sensor",
+        ]
         assert await integration.async_unload_entry(hass, entry)
         assert entry.runtime_data is None
         coordinator.async_shutdown.assert_awaited_once()

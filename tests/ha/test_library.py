@@ -349,11 +349,11 @@ async def test_transfer_failure_during_stop_remains_visible(library):
     assert "upload interrupted" in library.status["message"]
 
 
-@pytest.mark.parametrize("action", ["on", "off", "preset", "speed"])
+@pytest.mark.parametrize("action", ["on", "off", "picture_primary", "speed"])
 async def test_normal_entities_stop_background_before_controlling(hass, action):
     from custom_components.hello_fairy_ble.light import HelloFairyLight
     from custom_components.hello_fairy_ble.number import (
-        HelloFairyPresetNumber,
+        HelloFairyCurtainNumber,
         HelloFairySpeedNumber,
     )
 
@@ -371,18 +371,18 @@ async def test_normal_entities_stop_background_before_controlling(hass, action):
         device_address=ADDRESS,
         device_name="Curtain",
         set_power=AsyncMock(side_effect=control),
-        set_preset=AsyncMock(side_effect=control),
+        set_picture_primary=AsyncMock(side_effect=control),
         set_speed=AsyncMock(side_effect=control),
         async_request_refresh=AsyncMock(),
     )
-    if action == "preset":
-        entity = HelloFairyPresetNumber(c)
+    if action == "picture_primary":
+        entity = HelloFairyCurtainNumber(c, "picture_primary", 0, 255)
     elif action == "speed":
         entity = HelloFairySpeedNumber(c)
     else:
         entity = HelloFairyLight(c)
     entity.hass = hass
-    if action == "preset":
+    if action == "picture_primary":
         await entity.async_set_native_value(3)
     elif action == "speed":
         await entity.async_set_native_value(50)
