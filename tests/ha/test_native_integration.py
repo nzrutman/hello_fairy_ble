@@ -379,12 +379,11 @@ async def test_bsl78a_music_mode_without_tag_08_succeeds_and_malformed_tail_fail
             await api._handle_notification(None, bytearray(reply))
 
     client.write_gatt_char.side_effect = write
-    await api._handle_notification(None, bytearray(bsl78a_441_info))
-    assert api.studio_snapshot["native"]["profile_verified"] is True
-    assert api.studio_snapshot["native"]["music_supported"] is True
 
     result = await api.set_native("music", MUSIC)
     assert [p[1] for p in packets] == [0, 3, 1]
+    assert api.studio_snapshot["native"]["profile_verified"] is True
+    assert api.studio_snapshot["native"]["music_supported"] is True
     assert result["reported"]["microphone"] == "device"
     assert result["reported"]["music_mode"] == 2
 
@@ -397,4 +396,4 @@ async def test_bsl78a_music_mode_without_tag_08_succeeds_and_malformed_tail_fail
     packets.clear()
     with pytest.raises(ValueError, match="music|Music|advertis|support"):
         await api.set_native("music", MUSIC)
-    assert [p[1] for p in packets] == [0]
+    assert packets == []
