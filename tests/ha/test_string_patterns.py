@@ -2,7 +2,7 @@
 
 Byte vectors come from vfxsoup/fairy-lights `Tests/FairyCoreTests/ProtocolTests.swift`
 and its hardware-tested string upload (`Store.swift` `uploadOne`), plus the APK D0
-vectors in this repository's PROTOCOL.md.
+vectors in this repository's PROTOCOL_CURTAIN.md.
 """
 
 from types import SimpleNamespace

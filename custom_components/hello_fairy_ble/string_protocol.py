@@ -5,7 +5,7 @@ Home Assistant independent so packet construction can be unit-tested.
 Sources:
 - vfxsoup/fairy-lights (hardware-tested on 300-LED strings, firmware 3.0.2, DIY type 1):
   `FairyProtocol.swift`, `Store.swift` `uploadOne`/`sendStored`.
-- nzrutman/hello_fairy_ble `PROTOCOL.md` (D0/DA framing, APK vectors) and this
+- nzrutman/hello_fairy_ble `PROTOCOL_CURTAIN.md` (D0/DA framing, APK vectors) and this
   package's `pixel_protocol.py` (colour byte encoding).
 - AndreasScheicher/fairyctl `docs/protocol.md`: status scene 201 while a DIY picture shows.
 

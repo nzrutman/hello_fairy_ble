@@ -1,8 +1,41 @@
-# Hello Fairy Studio guide (curtains)
+# Hello Fairy Studio guide
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
-Version **2.2.0** combines the integration and all Studio tools. Open **Hello Fairy Studio** in HA's sidebar as an administrator (it was called Curtain Studio; the address is unchanged). Tick your curtains under **Your Hello Fairy devices**, ordered left to right; the curtain editor opens. Picking a string light there opens the string-light editor instead (see the README). The **Device status & last sent** panel also shows any device-reported hardware profile (`model`, `firmware`, LED count, dimensions, `diy_type`).
+Open **Hello Fairy Studio** in Home Assistant's sidebar as an administrator. Under **Your Hello Fairy devices**, pick a string light to open the string editor, or select curtains in left-to-right order to open the curtain editor. Home Assistant remembers the device type across restarts. If a new light shows **Identifying device…**, bring it into Bluetooth range and use **Read device type** to retry without changing the lights. The **Device status & last sent** panel shows the reported model, firmware, LED count, dimensions, and DIY type.
+
+## String patterns
+
+On a supported single-row string, click or drag across bulbs to paint them. Each bulb can show a saturated hue, white, or off; brightness applies to the whole string. Use **Select** and **Repeat selection** to tile a run of bulbs, or **Pick colour** to copy a bulb. You can also fill, mirror, flip, shift, undo, or redo. The editor uses the reported LED count up to 500, or 50 until it has been read. The old `/hello-fairy-strings` address still opens Studio with a string selected.
+
+Choose still, scroll forward, scroll backward, blink, or breathe. Adjust speed and brightness in the preview, then choose **Send to lights** to apply the pattern. **Save as new**, **Update**, and **Delete** manage the same named patterns as the device's **Configure** menu. Studio saves the color of each bulb so you can reopen and edit it later.
+
+To enter a repeating pattern without painting, choose **Configure → Add a pattern**. Enter comma-separated color names (`red`, `gold`), hex colors (`#RRGGBB`), hue angles (`h120`), `white`, or `off`. Add `*N` for a run of N bulbs. For example, `red*5, white*5` with **Repeat** alternates five red and five white bulbs along the string. **Stretch** spreads the sequence over the whole string once.
+
+Saved patterns appear as light effects. For example, to recall a pattern named **Deck Candy Cane** from a dashboard or automation, substitute your light's entity ID:
+
+```yaml
+action: light.turn_on
+target:
+  entity_id: light.hello_fairy_string
+data:
+  effect: Deck Candy Cane
+```
+
+To send a pattern directly from **Developer Tools → Actions**, supply `colors` or the name of a saved `pattern`. Other fields override the saved settings; `save_as` also saves the result under that name. Replace the example address with your light's Bluetooth address:
+
+```yaml
+action: hello_fairy_ble.set_string_pattern
+data:
+  address: "AA:BB:CC:DD:EE:FF"
+  colors: "red*3, white*3, green*3"
+  motion: forward
+  speed: 40
+  brightness: 100
+  save_as: Deck Candy Cane
+```
+
+The **Speed** slider changes the motion of the pattern already showing. You can dim a pattern sent from Home Assistant, but if the phone app supplied the current pattern, use the app or remote to dim it without replacing it. The remaining sections cover the curtain editor.
 
 ## Text, palettes and artwork areas
 
