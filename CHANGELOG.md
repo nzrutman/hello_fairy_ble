@@ -6,6 +6,7 @@
 
 - Bump the integration, Studio header and browser module cache versions to 2.2.0.
 - Allowlist firmware `4.7.2` on `25025` 400-LED 20x20 curtains (`("25025", "4.7.2", 400, 20, 20, 3)`) in `is_researched_profile()` after verifying @DaHotmailer's `AA 00` capability payload reports `music_mode: 3` (#16).
+- Allowlist `BSL78A` (`4.4.1` and `4.5.1`, 400 LEDs, 20x20, DIY type 3) for native curtain controls and built-in microphone music mode when `AA 00` omits extension tag `08` (crediting @jonasseiterle for physical `4.4.1` music-mode verification in #15 and @timlaing for the `4.5.1` `AA 00` `01 07` capture in #23).
 - Raise the preset number entity and `set_preset()` limit from `58` to `130`, emit an immediate `_update_callback()` in `set_preset()`, prevent remapped 20x20 curtain `AA 01` status notifications from overwriting a selected preset, preserve `current_preset` across `set_power(False)`, and restore the last known preset across Home Assistant restarts via `RestoreEntity` (#20, reported by @Nohis321).
 - Document ESPHome Bluetooth proxy idle-disconnect delay recommendations in `README.md` (#21 by @dpetzel).
 - Add string-light patterns for single-row DIY type 1 string lights (#18 by @rgregg, e.g. model M4, firmware 3.1.2):

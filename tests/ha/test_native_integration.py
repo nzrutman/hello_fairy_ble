@@ -362,3 +362,38 @@ async def test_native_readback_timeout_explains_single_attempt(api, client):
     assert [c.args[1][1] for c in client.write_gatt_char.await_args_list] == [3, 1]
     history = api.studio_snapshot["native"]["last_command"]
     assert history["readback_confirmed"] is False
+
+
+async def test_bsl78a_music_mode_without_tag_08_succeeds_and_malformed_tail_fails_closed(
+    api, client
+):
+    bsl78a_441_info = bytes.fromhex(
+        "aa001d342e342e3142534c37384100000000000000000001901401140203010714"
+    )
+    packets = []
+
+    async def write(uuid, packet, response):
+        packets.append(packet)
+        reply = {0: bsl78a_441_info, 1: MUSIC_STATUS, 3: build_packet(3, [])}.get(packet[1])
+        if reply:
+            await api._handle_notification(None, bytearray(reply))
+
+    client.write_gatt_char.side_effect = write
+
+    result = await api.set_native("music", MUSIC)
+    assert [p[1] for p in packets] == [0, 3, 1]
+    assert api.studio_snapshot["native"]["profile_verified"] is True
+    assert api.studio_snapshot["native"]["music_supported"] is True
+    assert result["reported"]["microphone"] == "device"
+    assert result["reported"]["music_mode"] == 2
+
+    # Unknown extension tag on BSL78A must still fail closed.
+    bad_payload = bytearray(bsl78a_441_info[3:-1])
+    bad_payload[27] = 1
+    bad_payload[-1] = 255
+    await api._handle_notification(None, bytearray(build_packet(0, bad_payload)))
+    assert api.studio_snapshot["native"]["music_supported"] is False
+    packets.clear()
+    with pytest.raises(ValueError, match="music|Music|advertis|support"):
+        await api.set_native("music", MUSIC)
+    assert packets == []

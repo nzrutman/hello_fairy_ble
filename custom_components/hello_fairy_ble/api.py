@@ -48,7 +48,7 @@ from .const import (
 )
 from .diy_controls import build_playback_commands, decode_device_info, decode_status
 from .native import NativeControls
-from .native_capabilities import decode_extensions
+from .native_capabilities import decode_extensions, has_valid_extensions
 from .native_effects import decode_music_status, decode_scene_speed
 from .native_timers import build_clock_sync
 from .pixel_protocol import (
@@ -672,6 +672,7 @@ class HelloFairyAPI(NativeControls):
                 self._native_client = self._client
             self._device_info = info
             self._native_extensions = decode_extensions(raw)
+            self._native_extensions_valid = has_valid_extensions(raw)
             self._info_client = self._client
             self._info_event.set()
             if self._device_info_callback is not None:
