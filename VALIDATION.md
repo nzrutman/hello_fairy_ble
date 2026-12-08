@@ -2,7 +2,21 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
-Release **2.1.1**, based on `v2.1.0` (`9a212b7`).
+Release **2.2.0**, based on `main` (`43640cb`).
+
+## Automated checks (2.2.0)
+
+- Ruff 0.15.14 lint (`ruff check --no-cache .`) and format (`ruff format --check --no-cache .`) pass locally.
+- Prettier 3.6.2 formatting check (`npx prettier --end-of-line auto --check "custom_components/hello_fairy_ble/frontend/*.js" "tests/browser/*.cjs"`) passes locally.
+- Offline browser/helper workflow checks pass locally (`npm run test:browser` with Playwright), covering Curtain Studio, drawing tools, library controls, orientation, movement preview, finishing, panel layouts, native controls, string editor, and post-restart device identification.
+- Home Assistant test suites (`tests/ha/`, Python 3.14 on HA 2026.9.3 and 2026.10.1) and `hassfest` run via GitHub Actions CI on the 2.2.0 PR.
+
+New 2.2.0 test coverage in `tests/ha/` exercises:
+- `25025 / 4.7.2` researched profile acceptance alongside `25025 / 4.6.0`, rejection of unresearched profiles, and `decode_extensions()` parsing `{"music_mode": 3}` from the captured `25025 / 4.7.2` `AA 00` notification (#16).
+- Curtain preset range `1-130`, `set_preset()` immediate `_update_callback()`, protection against remapped 20x20 curtain `AA 01` status notifications overwriting a selected preset, preservation of `current_preset` on `set_power(False)`, and `HelloFairyPresetNumber` `RestoreEntity` persistence across restarts (#20).
+- All string-light pattern, `set_string_pattern`, saved effect, Configure options menu, `device_profile` persistence, and unified Hello Fairy Studio tests merged in #18.
+
+Physical hardware confirmation: `25025 / 4.7.2` `AA 00` capability payload was captured by @DaHotmailer (#16) and `0x05`/`0x20` wire compatibility on `25025 / 4.7.2` was previously verified by @Blackdiamond5 (#14); native controls on `4.7.2` and presets > 58 / `RestoreEntity` (#20) await reporter testing on physical curtains.
 
 ## Automated checks (2.1.1)
 

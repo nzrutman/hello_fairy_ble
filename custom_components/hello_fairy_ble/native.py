@@ -137,7 +137,7 @@ class NativeControls:
         await self._read_device_info_locked()
         if not is_researched_profile(self._device_info):
             raise ValueError(
-                "New native controls require the researched 25025 / 4.6.0 / 20×20 curtain profile"
+                "New native controls require a researched 25025 (4.6.0 / 4.7.2) 20x20 curtain profile"
             )
         char = self._client.services.get_characteristic(COMMAND_CHARACTERISTIC_UUID)
         if char is None or "write-without-response" not in char.properties:

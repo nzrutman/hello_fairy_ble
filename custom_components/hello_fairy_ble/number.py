@@ -8,10 +8,11 @@ from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import RuntimeData
-from .const import DOMAIN
+from .const import DOMAIN, MAX_PRESET, MODE_PRESET
 from .coordinator import HelloFairyCoordinator
 from .library import async_stop_playlist
 
@@ -30,7 +31,7 @@ async def async_setup_entry(
     async_add_entities([HelloFairyPresetNumber(coordinator), HelloFairySpeedNumber(coordinator)])
 
 
-class HelloFairyPresetNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEntity):
+class HelloFairyPresetNumber(CoordinatorEntity[HelloFairyCoordinator], RestoreEntity, NumberEntity):
     """Number entity for Hello Fairy preset control."""
 
     _attr_has_entity_name = True
@@ -38,13 +39,14 @@ class HelloFairyPresetNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEnt
     _attr_icon = "mdi:palette"
     _attr_mode = NumberMode.BOX
     _attr_native_min_value = 1
-    _attr_native_max_value = 58
+    _attr_native_max_value = MAX_PRESET
     _attr_native_step = 1
 
     def __init__(self, coordinator: HelloFairyCoordinator) -> None:
         """Initialize the preset number entity."""
         super().__init__(coordinator)
 
+        self._restored_preset: float | None = None
         self._attr_unique_id = f"{coordinator.device_address}_preset"
         self._attr_device_info = {
             "identifiers": {(DOMAIN, coordinator.device_address)},
@@ -54,12 +56,29 @@ class HelloFairyPresetNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEnt
             "connections": {("bluetooth", coordinator.device_address)},
         }
 
+    async def async_added_to_hass(self) -> None:
+        """Restore the last known preset across restarts."""
+        await super().async_added_to_hass()
+        if self.coordinator.data and self.coordinator.data.current_preset:
+            return
+        last_state = await self.async_get_last_state()
+        if last_state is None:
+            return
+        try:
+            restored = int(float(last_state.state))
+        except ValueError, TypeError:
+            return
+        if 1 <= restored <= MAX_PRESET:
+            self._restored_preset = float(restored)
+
     @property
     def native_value(self) -> float | None:
         """Return the current preset number."""
         if self.coordinator.data and self.coordinator.data.current_preset:
             return float(self.coordinator.data.current_preset)
-        return None
+        if self.coordinator.data and self.coordinator.data.mode not in (None, MODE_PRESET):
+            return None
+        return self._restored_preset
 
     @property
     def available(self) -> bool:
@@ -77,13 +96,16 @@ class HelloFairyPresetNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEnt
         _LOGGER.debug("Setting preset to %d", preset_num)
 
         # Validate preset range
-        if preset_num < 1 or preset_num > 58:
-            _LOGGER.warning("Invalid preset number %d, must be between 1 and 58", preset_num)
+        if preset_num < 1 or preset_num > MAX_PRESET:
+            _LOGGER.warning(
+                "Invalid preset number %d, must be between 1 and %d", preset_num, MAX_PRESET
+            )
             return
 
         try:
             await async_stop_playlist(self.hass)
             await self.coordinator.set_preset(preset_num)
+            self._restored_preset = None
         except Exception as err:
             _LOGGER.error("Failed to set preset to %d: %s", preset_num, err)
             raise
@@ -91,6 +113,11 @@ class HelloFairyPresetNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEnt
     @callback
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
+        if self.coordinator.data and (
+            self.coordinator.data.current_preset is not None
+            or self.coordinator.data.mode not in (None, MODE_PRESET)
+        ):
+            self._restored_preset = None
         self.async_write_ha_state()
 
 

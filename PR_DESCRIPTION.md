@@ -1,18 +1,25 @@
-# Release 2.1.1: Speed control (#12), idle BLE disconnect (#8), in-step multi-curtain sync (#14) & nameless curtain discovery (#17)
+# Release 2.2.0: String Studio (#18), 25025 / 4.7.2 native profile (#16), preset limit 130 & persistence (#20)
 
-This release bundles all pending `2.1.1` updates on top of `v2.1.0` (`9a212b7`):
+This release prepares **v2.2.0** on top of `main` (`43640cb`, which includes string-light patterns & unified Hello Fairy Studio from PR #18 by @rgregg and the ESPHome proxy idle-disconnect tip from PR #21 by @dpetzel):
 
 ### Changes
 
-- **Universal Speed number entity (`0x0C`, PR #12 by @jr4):** Add `CMD_SPEED = 0x0C` (`const.py`), `HelloFairyAPI.set_speed()` (`api.py`), `HelloFairyApiData.current_speed` / `HelloFairyCoordinator.set_speed()` (`coordinator.py`), and `HelloFairySpeedNumber` (`number.py`, 0-100 slider) with English, German, and Spanish translations, while fixing speed `0` preservation, immediate state push (`expect_ack=False`), `0x0C` notification decoding, `native.py` `scene_speed` capability sync, `mdi:speedometer`, `device_discovered` availability, and `0..100` bounds validation before stopping active playlists.
-- **Configurable Idle BLE Disconnect (Issue #8):** Add `HelloFairyOptionsFlow` (`idle_disconnect_seconds`, `0-600` seconds, default `0` to preserve existing persistent-connection behavior) with English, German, and Spanish translations, schedule `disconnect_if_idle()` cleanup in `HelloFairyAPI` after commands finish when `idle_disconnect_seconds > 0` (canceling on new commands, active DIY transfers, or explicit `disconnect()`), and report `idle_disconnect_seconds` in `diagnostics.py`.
-- **In-step multi-curtain two-picture animations (PR #14 by @Blackdiamond5):** Add `set_two_picture_animations_in_step()` (`api.py`), `async_set_two_picture_animations_in_step()` (`coordinator.py`), and `StudioLibrary._upload()` integration (`library.py`) so two-picture animations split across curtains and started from Library, Favorites, or Playlists receive a shared clock (`0x05`), the `0x20` "alone" group-place packet, and lockstep upload/playback packets, with canonical lock ordering, duplicate-curtain rejection, preflight/slot-limit fallback to sequential upload before any write, and no replay after link loss.
-- **Nameless curtain discovery in Add Integration (PR #17 by @dpetzel):** Allow adding Hello Fairy curtains that advertise no Bluetooth name from **Add Integration** by matching the MAC-embedded `49535343-<mac>-9fafd205e455` service UUID (with `name=None` safety guard and rejection of unrelated `49535343-` devices) and titling them `Hello Fairy-XXXX` from the last four characters of their address.
-- **Tests, Docs & Version Bump:** Include full unit/integration regressions across `tests/ha/test_api.py`, `tests/ha/test_config_flow.py`, `tests/ha/test_light_and_sync.py`, and `tests/ha/test_library.py`; bump versions to `2.1.1` across `manifest.json`, `__init__.py`, `api.py`, `studio.py`, frontend modules/header, `tests/browser/studio.cjs`, `CHANGELOG.md`, `README.md`, `STUDIO_GUIDE.md`, `PROTOCOL.md`, `NATIVE_EVIDENCE.md`, and `VALIDATION.md`.
+- **String-light patterns & unified Hello Fairy Studio (PR #18 by @rgregg):** Added `hello_fairy_ble.set_string_pattern`, saved patterns as light effects with Configure menu options, unified **Hello Fairy Studio** sidebar panel with `device_profile` persistence across restarts, and string brightness/speed integration.
+- **ESPHome Bluetooth proxy troubleshooting & idle-disconnect tip (PR #21 by @dpetzel):** Documented proxy connection retention across restarts and recommended setting an idle disconnect delay in `README.md`.
+- **Allowlist `25025` / firmware `4.7.2` for native curtain controls (Issue #16, reported with `AA 00` capture by @DaHotmailer):**
+  - Update `is_researched_profile()` in `native_capabilities.py` to accept both `("25025", "4.6.0", 400, 20, 20, 3)` and `("25025", "4.7.2", 400, 20, 20, 3)` after decoding @DaHotmailer's captured `AA 00` notification (`music_mode: 3`), and update the refusal message in `native.py`.
+  - Add unit tests in `tests/ha/test_native_effects.py`.
+- **Curtain preset limit 130, immediate state sync, notification guard, and `RestoreEntity` (Issue #20, reported by @Nohis321):**
+  - Raise `MAX_PRESET` to `130` in `const.py`, `api.py` (`set_preset`), and `number.py` (`HelloFairyPresetNumber`).
+  - Call `self._update_callback()` at the end of `HelloFairyAPI.set_preset()` so `number.*_preset` updates immediately after setting a preset, and prevent remapped 20x20 curtain `AA 01` status notifications from clobbering an HA-selected preset.
+  - Keep `self.current_preset` when turning off (`set_power(False)`) and add `RestoreEntity` support to `HelloFairyPresetNumber` so the preset number survives power-off and Home Assistant restarts (clearing restored values once color or music mode takes over).
+  - Add API and entity tests in `tests/ha/test_api.py` and `tests/ha/test_light_and_sync.py`.
+- **Version 2.2.0 Bump & Release Notes:**
+  - Bump version to `2.2.0` across `manifest.json`, `__init__.py`, `api.py`, `studio.py`, frontend modules/headers (`device-status.js`, `editor.js`, `panel.js`), `tests/browser/string-editor.cjs`, `tests/browser/studio.cjs`, `README.md`, `STUDIO_GUIDE.md`, `VALIDATION.md`, and `CHANGELOG.md` (crediting @rgregg, @dpetzel, @DaHotmailer, and @Nohis321 under `## 2.2.0`).
 
 ### Validation
 
 - Ruff 0.15.14 lint (`ruff check --no-cache .`) and format (`ruff format --check --no-cache .`) pass locally.
 - Prettier 3.6.2 check (`npx prettier --end-of-line auto --check ...`) passes locally.
-- 98 offline browser/helper checks pass locally (`npm run test:browser`).
-- GitHub Actions CI (`home-assistant` on `0.13.366` and `0.13.372`, `browser`, and `hassfest`) runs on this PR.
+- Offline browser/helper suite passes locally (`npm run test:browser`, 124 checks across 10 suites).
+- GitHub Actions CI (`home-assistant` on `0.13.366` and `0.13.372`, `browser`) runs on this PR.

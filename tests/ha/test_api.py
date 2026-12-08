@@ -951,3 +951,43 @@ async def test_in_step_takes_curtain_locks_in_one_order():
     assert taken[:2] == ["a", "b"]
     assert b.studio_snapshot["last_upload"]["frames"] == IN_STEP_FRAMES[0]
     assert a.studio_snapshot["last_upload"]["frames"] == IN_STEP_FRAMES[1]
+
+
+async def test_set_preset_supports_130_pushes_update_and_survives_power_off(api, client):
+    seen_presets = []
+    api._update_callback = lambda: seen_presets.append(api.current_preset)
+    api.state = True
+    api.brightness = 50
+
+    await api.set_preset(111)
+    assert client.write_gatt_char.await_args.args[1] == bytes.fromhex("aa0304026f01f417")
+    assert api.current_preset == 111
+    assert seen_presets == [None, 111]
+
+    await api.set_preset(200)
+    assert client.write_gatt_char.await_args.args[1] == bytes.fromhex("aa0304028201f42a")
+    assert api.current_preset == 130
+    assert seen_presets[-1] == 130
+
+    await api.set_power(False)
+    assert api.state is False
+    assert api.mode is None
+    assert api.current_preset == 130
+
+
+async def test_curtain_remapped_status_notification_does_not_clobber_selected_preset(api, client):
+    api.state = True
+    api._info_client = client
+    api._device_info = CAPABILITIES.copy()
+
+    await api.set_preset(111)
+    assert api.current_preset == 111
+
+    await api._handle_notification(None, bytearray(build_packet(1, [0, 0, 0, 1, 2, 25, 0, 100])))
+    assert api.current_preset == 111
+
+    await api._handle_notification(None, bytearray(build_packet(1, [0, 0, 0, 1, 2, 201, 0, 100])))
+    assert api.current_preset == 201
+
+    await api._handle_notification(None, bytearray(build_packet(1, [0, 0, 0, 1, 2, 18, 0, 100])))
+    assert api.current_preset == 18

@@ -50,8 +50,20 @@ def decode_extensions(data: bytes) -> dict:
     return result
 
 
+RESEARCHED_PROFILES = frozenset(
+    {
+        ("25025", "4.6.0", 400, 20, 20, 3),
+        ("25025", "4.7.2", 400, 20, 20, 3),
+    }
+)
+
+
 def is_researched_profile(info: dict | None) -> bool:
-    """New native controls remain restricted to the recorded model/firmware."""
-    return info is not None and tuple(
-        info.get(k) for k in ("model", "firmware", "led_count", "columns", "rows", "diy_type")
-    ) == ("25025", "4.6.0", 400, 20, 20, 3)
+    """New native controls remain restricted to verified model/firmware profiles."""
+    return (
+        info is not None
+        and tuple(
+            info.get(k) for k in ("model", "firmware", "led_count", "columns", "rows", "diy_type")
+        )
+        in RESEARCHED_PROFILES
+    )
