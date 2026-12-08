@@ -5,18 +5,21 @@ https://github.com/tonylofgren/aurora-smart-home
 """
 
 
-def decode_extensions(data: bytes) -> dict:
+def decode_extensions(data: bytes) -> dict | None:
     """GetDeviceInfoCmd's counted, variable-width extension list.
 
     Unknown fields have no length marker, so skipping them would invent later
-    capabilities. Truncation invalidates the entire extension list.
+    capabilities. Return None for malformed replies and an empty dict for
+    valid replies with no recognized capabilities.
     """
     if (
-        len(data) < 32
+        len(data) < 31
         or data[:2] != b"\xaa\x00"
         or data[2] != len(data) - 4
         or sum(data[:-1]) & 255 != data[-1]
     ):
+        return None
+    if len(data) == 31:
         return {}
     p = data[3:-1]
     result = {}
@@ -24,19 +27,19 @@ def decode_extensions(data: bytes) -> dict:
     widths = {1: 1, 2: 0, 3: 1, 4: 2, 7: 0, 8: 1, 9: 6, 10: 13, 12: 1, 13: 1, 14: 1}
     for _ in range(p[27]):
         if position >= len(p):
-            return {}
+            return None
         tag = p[position]
         position += 1
         if tag == 11:
             if position >= len(p):
-                return {}
+                return None
             width = 1 + p[position]
         elif tag in widths:
             width = widths[tag]
         else:
-            return {}  # Fail closed: unknown tag length means no reliable list.
+            return None  # Fail closed: unknown tag length means no reliable list.
         if position + width > len(p):
-            return {}
+            return None
         value = p[position : position + width]
         if tag == 2:
             result["scene_loop_advertised"] = True
@@ -46,7 +49,7 @@ def decode_extensions(data: bytes) -> dict:
             result["collection_slots_advertised"] = value[0]
         position += width
     if position != len(p):
-        return {}
+        return None
     return result
 
 
@@ -56,14 +59,36 @@ RESEARCHED_PROFILES = frozenset(
         ("25025", "4.7.2", 400, 20, 20, 3),
     }
 )
+BSL78A_441_PROFILE = ("BSL78A", "4.4.1", 400, 20, 20, 3)
+
+
+def _profile_key(info: dict | None) -> tuple | None:
+    if info is None:
+        return None
+    return tuple(
+        info.get(k) for k in ("model", "firmware", "led_count", "columns", "rows", "diy_type")
+    )
+
+
+def is_bsl78a_441_profile(info: dict | None) -> bool:
+    """Match the curtain tested with additive-checksum music commands."""
+    return _profile_key(info) == BSL78A_441_PROFILE
 
 
 def is_researched_profile(info: dict | None) -> bool:
     """New native controls remain restricted to verified model/firmware profiles."""
-    return (
-        info is not None
-        and tuple(
-            info.get(k) for k in ("model", "firmware", "led_count", "columns", "rows", "diy_type")
-        )
-        in RESEARCHED_PROFILES
-    )
+    return _profile_key(info) in RESEARCHED_PROFILES
+
+
+def is_music_supported(info: dict | None, extensions: dict | None) -> bool:
+    """Return True when built-in device microphone music mode is supported.
+
+    Firmware 4.4.1 can use the built-in mic without tag 08, based on the
+    hardware test in issue #15. Firmware 4.5.1 uses different command framing.
+    """
+    if extensions is None:
+        return False
+    music_mode = extensions.get("music_mode")
+    if is_bsl78a_441_profile(info):
+        return music_mode in (None, 1, 3)
+    return is_researched_profile(info) and music_mode == 3

@@ -69,20 +69,6 @@
             "no_curtains_configured": "Añade al menos dos cortinas individuales primero",
             "not_group": "Solo los grupos virtuales se pueden reconfigurar aquí"
         },
-        "options": {
-            "step": {
-                "init": {
-                    "title": "Grupo nativo de cortinas",
-                    "description": "Enumera las cortinas configuradas de izquierda a derecha. Deja vacío para sin grupo.",
-                    "data": {
-                        "group_members": "Direcciones ordenadas"
-                    }
-                }
-            },
-            "error": {
-                "duplicate_members": "Cada dispositivo solo puede aparecer una vez"
-            }
-        },
         "error": {
             "duplicate_members": "Cada cortina solo puede aparecer una vez",
             "need_two_members": "Selecciona al menos dos cortinas"
@@ -104,7 +90,8 @@
                 "title": "Conexión Bluetooth",
                 "description": "Establece un retraso de desconexión Bluetooth por inactividad (en segundos) para cerrar la conexión BLE después de enviar comandos. 0 mantiene la conexión abierta (predeterminado). Valores como 3–10 segundos pueden evitar el parpadeo en tiras LED causado por mantener la conexión BLE activa.",
                 "data": {
-                    "idle_disconnect_seconds": "Retraso de desconexión Bluetooth por inactividad (segundos)"
+                    "idle_disconnect_seconds": "Retraso de desconexión Bluetooth por inactividad (segundos)",
+                    "group_members": "Direcciones ordenadas"
                 }
             },
             "edit_pattern": {
@@ -138,7 +125,8 @@
             "name_exists": "Ya existe un patrón con ese nombre.",
             "invalid_pattern": "No se pudo leer el patrón.",
             "name_too_long": "Los nombres de patrón tienen un máximo de {max_length} caracteres.",
-            "too_many_patterns": "Se pueden guardar como máximo {max_patterns} patrones. Elimina uno primero."
+            "too_many_patterns": "Se pueden guardar como máximo {max_patterns} patrones. Elimina uno primero.",
+            "duplicate_members": "Cada dispositivo solo puede aparecer una vez"
         }
     },
     "entity": {
@@ -185,30 +173,30 @@
             "operating_mode": {
                 "name": "Modo",
                 "state": {
-                    "Picture": "Imagen",
-                    "Color": "Color",
-                    "Sound": "Sonido"
+                    "picture": "Imagen",
+                    "color": "Color",
+                    "sound": "Sonido"
                 }
             },
             "effect": {
                 "name": "Efecto",
                 "state": {
-                    "Still": "Quieto",
-                    "Up": "Arriba",
-                    "Down": "Abajo",
-                    "Left": "Izquierda",
-                    "Right": "Derecha",
-                    "Blink": "Parpadeo",
-                    "Breathe": "Respiración"
+                    "still": "Quieto",
+                    "up": "Arriba",
+                    "down": "Abajo",
+                    "left": "Izquierda",
+                    "right": "Derecha",
+                    "blink": "Parpadeo",
+                    "breathe": "Respiración"
                 }
             },
             "music_style": {
                 "name": "Estilo de música",
                 "state": {
-                    "Energy": "Energía",
-                    "Rhythm": "Ritmo",
-                    "Rolling": "Ondas",
-                    "Spectrum": "Espectro"
+                    "energy": "Energía",
+                    "rhythm": "Ritmo",
+                    "rolling": "Ondas",
+                    "spectrum": "Espectro"
                 }
             }
         },

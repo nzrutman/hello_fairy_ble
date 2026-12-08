@@ -20,11 +20,12 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 
 from .const import DOMAIN
+from .group_state import loaded_device_entries
 from .library import async_setup_library
 from .native_service import async_setup_native
 from .string_studio import async_setup_string_studio, device_kind, reported_led_count
 
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 PANEL_PATH = "hello-fairy-studio"
 # Hidden alias that opens the same panel with a string light selected (the 2.1.x fork
 # registered a separate String Studio panel here).
@@ -114,11 +115,8 @@ def websocket_studio_devices(
     """
     device_reg = dr.async_get(hass)
     curtains = []
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        runtime = getattr(entry, "runtime_data", None)
-        if runtime is None:
-            continue
-        coordinator = runtime.coordinator
+    for entry in loaded_device_entries(hass):
+        coordinator = entry.runtime_data.coordinator
         bt_name = coordinator.device_name
         curtains.append(
             {
@@ -152,9 +150,9 @@ async def websocket_studio_read_status(
 ) -> None:
     """Read device-reported state on demand; no full pixel readback exists here."""
     wanted = msg["address"].strip().upper()
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        runtime = getattr(entry, "runtime_data", None)
-        if runtime is not None and runtime.coordinator.device_address.upper() == wanted:
+    for entry in loaded_device_entries(hass):
+        runtime = entry.runtime_data
+        if runtime.coordinator.device_address.upper() == wanted:
             try:
                 await runtime.coordinator.request_status()
             except Exception as err:

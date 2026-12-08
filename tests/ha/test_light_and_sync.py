@@ -30,7 +30,10 @@ from custom_components.hello_fairy_ble.coordinator import (
 )
 from custom_components.hello_fairy_ble.diagnostics import async_get_config_entry_diagnostics
 from custom_components.hello_fairy_ble.light import HelloFairyLight
-from custom_components.hello_fairy_ble.number import HelloFairySpeedNumber
+from custom_components.hello_fairy_ble.number import (
+    HelloFairyPresetNumber,
+    HelloFairySpeedNumber,
+)
 from custom_components.hello_fairy_ble.number import (
     async_setup_entry as number_async_setup_entry,
 )

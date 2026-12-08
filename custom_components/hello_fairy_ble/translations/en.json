@@ -69,20 +69,6 @@
             "no_curtains_configured": "Add at least two individual curtains first",
             "not_group": "Only virtual groups can be reconfigured here"
         },
-        "options": {
-            "step": {
-                "init": {
-                    "title": "Native curtain group",
-                    "description": "List configured curtains in left-to-right order. Leave empty for no group.",
-                    "data": {
-                        "group_members": "Ordered curtain addresses"
-                    }
-                }
-            },
-            "error": {
-                "duplicate_members": "Each curtain may appear only once"
-            }
-        },
         "error": {
             "duplicate_members": "Each curtain may appear only once",
             "need_two_members": "Select at least two curtains"
@@ -104,7 +90,8 @@
                 "title": "Bluetooth connection",
                 "description": "Set an idle Bluetooth disconnect delay (in seconds) to close the BLE connection after commands finish. Set to 0 to stay connected (default). Values like 3–10 seconds can eliminate LED strip flickering caused by persistent BLE connection polling and allow concurrent phone app/remote use.",
                 "data": {
-                    "idle_disconnect_seconds": "Idle Bluetooth disconnect delay (seconds)"
+                    "idle_disconnect_seconds": "Idle Bluetooth disconnect delay (seconds)",
+                    "group_members": "Ordered curtain addresses"
                 }
             },
             "edit_pattern": {
@@ -138,7 +125,8 @@
             "name_exists": "A pattern with that name already exists.",
             "invalid_pattern": "The pattern could not be read.",
             "name_too_long": "Pattern names are limited to {max_length} characters.",
-            "too_many_patterns": "At most {max_patterns} patterns can be saved. Delete one first."
+            "too_many_patterns": "At most {max_patterns} patterns can be saved. Delete one first.",
+            "duplicate_members": "Each curtain may appear only once"
         }
     },
     "entity": {
@@ -204,30 +192,30 @@
             "operating_mode": {
                 "name": "Mode",
                 "state": {
-                    "Picture": "Picture",
-                    "Color": "Color",
-                    "Sound": "Sound"
+                    "picture": "Picture",
+                    "color": "Color",
+                    "sound": "Sound"
                 }
             },
             "effect": {
                 "name": "Effect",
                 "state": {
-                    "Still": "Still",
-                    "Up": "Up",
-                    "Down": "Down",
-                    "Left": "Left",
-                    "Right": "Right",
-                    "Blink": "Blink",
-                    "Breathe": "Breathe"
+                    "still": "Still",
+                    "up": "Up",
+                    "down": "Down",
+                    "left": "Left",
+                    "right": "Right",
+                    "blink": "Blink",
+                    "breathe": "Breathe"
                 }
             },
             "music_style": {
                 "name": "Music style",
                 "state": {
-                    "Energy": "Energy",
-                    "Rhythm": "Rhythm",
-                    "Rolling": "Rolling",
-                    "Spectrum": "Spectrum"
+                    "energy": "Energy",
+                    "rhythm": "Rhythm",
+                    "rolling": "Rolling",
+                    "spectrum": "Spectrum"
                 }
             }
         },

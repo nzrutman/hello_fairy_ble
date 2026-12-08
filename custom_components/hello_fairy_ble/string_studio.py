@@ -15,6 +15,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 
 from .const import CONF_PATTERNS, DOMAIN, EFFECT_PRESETS
+from .group_state import loaded_device_entries
 from .string_protocol import (
     MAX_NAME_LENGTH,
     MAX_SAVED_PATTERNS,
@@ -38,17 +39,9 @@ def async_setup_string_studio(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_string_delete)
 
 
-def _loaded_entries(hass: HomeAssistant) -> list[ConfigEntry]:
-    return [
-        e
-        for e in hass.config_entries.async_entries(DOMAIN)
-        if getattr(e, "runtime_data", None) is not None
-    ]
-
-
 def _entry_for_address(hass: HomeAssistant, address: str) -> ConfigEntry:
     wanted = address.strip().upper()
-    for entry in _loaded_entries(hass):
+    for entry in loaded_device_entries(hass):
         if entry.runtime_data.coordinator.device_address.strip().upper() == wanted:
             return entry
     raise ValueError("This light is not configured or loaded")

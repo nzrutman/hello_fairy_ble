@@ -12,9 +12,9 @@ from .const import DOMAIN
 from .coordinator import HelloFairyCoordinator
 from .group_state import ensure_group_state, group_parent, set_mode
 
-GROUP_MODES = ("Picture", "Color", "Sound")
-GROUP_EFFECTS = ("Still", "Up", "Down", "Left", "Right", "Blink", "Breathe")
-GROUP_MUSIC_STYLES = ("Energy", "Rhythm", "Rolling", "Spectrum")
+GROUP_MODES = ("picture", "color", "sound")
+GROUP_EFFECTS = ("still", "up", "down", "left", "right", "blink", "breathe")
+GROUP_MUSIC_STYLES = ("energy", "rhythm", "rolling", "spectrum")
 EFFECT_TO_WIRE = {name: index for index, name in enumerate(GROUP_EFFECTS)}
 WIRE_TO_EFFECT = {index: name for name, index in EFFECT_TO_WIRE.items()}
 MUSIC_STYLE_TO_WIRE = {name: index + 1 for index, name in enumerate(GROUP_MUSIC_STYLES)}
@@ -85,7 +85,7 @@ class HelloFairyGroupSelect(SelectEntity):
             return WIRE_TO_EFFECT.get(state["direction"])
         if self._control == "music_style":
             return WIRE_TO_MUSIC_STYLE.get(state["music_style"])
-        return state["mode"]
+        return state["mode"].lower()
 
     async def async_select_option(self, option: str) -> None:
         if option not in self._attr_options:
@@ -128,17 +128,17 @@ class HelloFairyGroupSelect(SelectEntity):
         else:
             data = {
                 "addresses": self._entry.data["members"],
-                "mode": option,
+                "mode": option.capitalize(),
                 "primary": state["primary"],
                 "variant": state["variant"],
                 "speed": state["speed"],
                 "direction": state["direction"],
                 "brightness": state["music_brightness"]
-                if option == "Sound"
+                if option == "sound"
                 else state["brightness"],
-                "hue": state["music_hue"] if option == "Sound" else state["hue"],
+                "hue": state["music_hue"] if option == "sound" else state["hue"],
                 "saturation": state["music_saturation"]
-                if option == "Sound"
+                if option == "sound"
                 else state["saturation"],
                 "value": state["value"],
                 "music_mode": state["music_style"],
@@ -146,7 +146,7 @@ class HelloFairyGroupSelect(SelectEntity):
                 "auto_color": state["auto_color"],
             }
             await self.hass.services.async_call(DOMAIN, "curtain_group_mode", data, blocking=True)
-            state["mode"] = option
+            state["mode"] = option.capitalize()
         self.async_write_ha_state()
 
 
@@ -192,7 +192,7 @@ class HelloFairyCurtainSelect(SelectEntity):
             return WIRE_TO_EFFECT.get(state["direction"])
         if self._control == "music_style":
             return WIRE_TO_MUSIC_STYLE.get(state["music_style"])
-        return state["mode"]
+        return state["mode"].lower()
 
     async def async_select_option(self, option: str) -> None:
         if option not in self._attr_options:
@@ -213,7 +213,7 @@ class HelloFairyCurtainSelect(SelectEntity):
             )
             state["music_style"] = MUSIC_STYLE_TO_WIRE[option]
             set_mode(self.hass, self._entry.entry_id, "Sound")
-        elif option == "Picture":
+        elif option == "picture":
             await self.coordinator.set_builtin_picture(
                 state["primary"],
                 state["variant"],
@@ -221,7 +221,7 @@ class HelloFairyCurtainSelect(SelectEntity):
                 state["direction"],
                 state["brightness"],
             )
-        elif option == "Color":
+        elif option == "color":
             await self.coordinator.set_color_hsv(state["hue"], state["saturation"], state["value"])
         else:
             await self.coordinator.set_curtain_music(
@@ -232,5 +232,5 @@ class HelloFairyCurtainSelect(SelectEntity):
                 state["music_saturation"],
                 state["auto_color"],
             )
-        state["mode"] = option
+        state["mode"] = option.capitalize()
         self.async_write_ha_state()

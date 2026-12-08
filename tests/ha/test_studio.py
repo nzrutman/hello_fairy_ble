@@ -30,8 +30,20 @@ async def test_admin_device_list_real_websocket(hass, hass_ws_client):
     assert result["result"]["curtains"] == []
 
 
+def add_loaded_group(hass):
+    group = MockConfigEntry(
+        domain=DOMAIN,
+        title="Virtual curtain group",
+        unique_id="virtual-group",
+        data={"entry_type": "group", "members": [ADDRESS, "AA:BB:CC:DD:EE:02"]},
+    )
+    group.add_to_hass(hass)
+    group.runtime_data = RuntimeData(SimpleNamespace(), Mock())
+
+
 async def test_studio_devices_includes_ha_name_with_bt_name(hass, hass_ws_client):
     await prepare(hass)
+    add_loaded_group(hass)
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Hello Fairy-0A4BPPPP",
@@ -57,6 +69,7 @@ async def test_studio_devices_includes_ha_name_with_bt_name(hass, hass_ws_client
     await client.send_json_auto_id({"type": "hello_fairy_ble/studio/devices"})
     result = await client.receive_json()
     assert result["success"] is True
+    assert len(result["result"]["curtains"]) == 1
     assert result["result"]["curtains"][0]["name"] == "Hello Fairy-0A4BPPPP"
     assert result["result"]["curtains"][0]["bt_name"] == "Hello Fairy-0A4BPPPP"
 
@@ -80,6 +93,7 @@ async def test_non_admin_cannot_read_devices(hass, hass_ws_client, hass_read_onl
 @pytest.mark.parametrize("failure", [False, True])
 async def test_status_real_websocket_result_and_timeout(hass, hass_ws_client, failure):
     await prepare(hass)
+    add_loaded_group(hass)
     entry = MockConfigEntry(
         domain=DOMAIN, title="Test curtain", unique_id=ADDRESS, data={"address": ADDRESS}
     )

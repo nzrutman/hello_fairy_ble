@@ -16,6 +16,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     """Report only existing capability/status metadata; never connect to a curtain."""
     runtime = getattr(entry, "runtime_data", None)
     result = {"integration_version": VERSION, "loaded": runtime is not None}
+    if entry.data.get("entry_type") == "group":
+        return {**result, "entry_type": "group", "member_count": len(entry.data.get("members", []))}
     if runtime is None:
         return result
     coordinator = runtime.coordinator

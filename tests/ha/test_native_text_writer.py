@@ -94,8 +94,8 @@ def test_uncaptured_display_configuration_is_rejected(colour):
 
 async def test_native_text_sequence_sends_exact_frames_and_only_acks_d3():
     api = object.__new__(HelloFairyAPI)
-    api._client = None
-    api._info_client = None
+    api._client = SimpleNamespace(is_connected=True)
+    api._info_client = api._client
     api._device_info = TARGET_INFO
     api._command_lock = asyncio.Lock()
     api._write_packet_locked = AsyncMock()
@@ -120,8 +120,8 @@ async def test_native_text_sequence_sends_exact_frames_and_only_acks_d3():
 
 async def test_native_text_writer_fails_closed_for_other_profiles():
     api = object.__new__(HelloFairyAPI)
-    api._client = None
-    api._info_client = None
+    api._client = SimpleNamespace(is_connected=True)
+    api._info_client = api._client
     api._device_info = {"model": "25025", "firmware": "4.6.0"}
     api._command_lock = asyncio.Lock()
     api._write_packet_locked = AsyncMock()

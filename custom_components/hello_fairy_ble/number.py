@@ -49,6 +49,7 @@ async def async_setup_entry(
     data: RuntimeData = config_entry.runtime_data
     coordinator = data.coordinator
 
+    async_add_entities([HelloFairyPresetNumber(coordinator), HelloFairySpeedNumber(coordinator)])
     async_add_entities(
         [
             HelloFairyCurtainNumber(coordinator, control, low, high)
@@ -59,7 +60,6 @@ async def async_setup_entry(
             )
         ]
     )
-    async_add_entities([HelloFairyPresetNumber(coordinator), HelloFairySpeedNumber(coordinator)])
     async_add_entities(
         [
             HelloFairyMusicNumber(hass, config_entry, control, low, high)

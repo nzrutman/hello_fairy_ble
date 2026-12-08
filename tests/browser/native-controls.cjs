@@ -168,6 +168,25 @@ async function check(name, fn) {
     },
   );
   await check(
+    "A music-only curtain keeps other native actions disabled",
+    async () => {
+      await page.evaluate(() => {
+        devices[1].snapshot.native = { music_supported: true };
+        control.devices = [...devices];
+      });
+      assert.equal(await ui.locator("#music button").isDisabled(), false);
+      assert.equal(await ui.locator("#clock-sync button").isDisabled(), true);
+      assert.equal(await ui.locator("#countdown button").isDisabled(), true);
+      assert.equal(await ui.locator("#timer button").isDisabled(), true);
+      assert.equal(
+        await ui
+          .getByText("Built-in microphone music is available.")
+          .isVisible(),
+        true,
+      );
+    },
+  );
+  await check(
     "Mobile controls fit the viewport and explain clock limitations",
     async () => {
       assert.equal(

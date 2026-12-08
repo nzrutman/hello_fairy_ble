@@ -69,20 +69,6 @@
             "no_curtains_configured": "Zuerst mindestens zwei einzelne Gardinen hinzufügen",
             "not_group": "Nur virtuelle Gruppen können hier neu konfiguriert werden"
         },
-        "options": {
-            "step": {
-                "init": {
-                    "title": "Natives Gardinen-Gruppenmitglied",
-                    "description": "Konfigurierte Gardinen von links nach rechts auflisten. Leer lassen für keine Gruppe.",
-                    "data": {
-                        "group_members": "Geordnete Geräteadressen"
-                    }
-                }
-            },
-            "error": {
-                "duplicate_members": "Jedes Gerät darf nur einmal erscheinen"
-            }
-        },
         "error": {
             "duplicate_members": "Jede Gardine darf nur einmal erscheinen",
             "need_two_members": "Mindestens zwei Gardinen auswählen"
@@ -104,7 +90,8 @@
                 "title": "Bluetooth-Verbindung",
                 "description": "Legen Sie eine Inaktivitätsverzögerung für die Bluetooth-Trennung (in Sekunden) fest, um die BLE-Verbindung nach Befehlen zu schließen. 0 lässt die Verbindung dauerhaft geöffnet (Standard). Werte wie 3–10 Sekunden können LED-Streifen-Flackern durch dauerhafte BLE-Verbindungspakete beheben.",
                 "data": {
-                    "idle_disconnect_seconds": "Verzögerung bis zur Bluetooth-Trennung bei Inaktivität (Sekunden)"
+                    "idle_disconnect_seconds": "Verzögerung bis zur Bluetooth-Trennung bei Inaktivität (Sekunden)",
+                    "group_members": "Geordnete Geräteadressen"
                 }
             },
             "edit_pattern": {
@@ -138,7 +125,8 @@
             "name_exists": "Ein Muster mit diesem Namen existiert bereits.",
             "invalid_pattern": "Das Muster konnte nicht gelesen werden.",
             "name_too_long": "Musternamen sind auf {max_length} Zeichen begrenzt.",
-            "too_many_patterns": "Es können höchstens {max_patterns} Muster gespeichert werden. Löschen Sie zuerst eines."
+            "too_many_patterns": "Es können höchstens {max_patterns} Muster gespeichert werden. Löschen Sie zuerst eines.",
+            "duplicate_members": "Jedes Gerät darf nur einmal erscheinen"
         }
     },
     "entity": {
@@ -185,30 +173,30 @@
             "operating_mode": {
                 "name": "Modus",
                 "state": {
-                    "Picture": "Bild",
-                    "Color": "Farbe",
-                    "Sound": "Ton"
+                    "picture": "Bild",
+                    "color": "Farbe",
+                    "sound": "Ton"
                 }
             },
             "effect": {
                 "name": "Effekt",
                 "state": {
-                    "Still": "Statisch",
-                    "Up": "Oben",
-                    "Down": "Unten",
-                    "Left": "Links",
-                    "Right": "Rechts",
-                    "Blink": "Blinken",
-                    "Breathe": "Atmen"
+                    "still": "Statisch",
+                    "up": "Oben",
+                    "down": "Unten",
+                    "left": "Links",
+                    "right": "Rechts",
+                    "blink": "Blinken",
+                    "breathe": "Atmen"
                 }
             },
             "music_style": {
                 "name": "Musikstil",
                 "state": {
-                    "Energy": "Energie",
-                    "Rhythm": "Rhythmus",
-                    "Rolling": "Welle",
-                    "Spectrum": "Spektrum"
+                    "energy": "Energie",
+                    "rhythm": "Rhythmus",
+                    "rolling": "Welle",
+                    "spectrum": "Spektrum"
                 }
             }
         },

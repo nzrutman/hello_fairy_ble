@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
@@ -9,6 +12,16 @@ from .const import DOMAIN
 GROUP_MODES = ("Picture", "Color", "Sound")
 
 GROUP_STATE_KEY = f"{DOMAIN}_group_state"
+
+
+def loaded_device_entries(hass: HomeAssistant) -> Iterator[ConfigEntry]:
+    """Iterate loaded physical devices that can receive an address-based action."""
+    return (
+        entry
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if entry.data.get("entry_type") != "group"
+        and getattr(entry, "runtime_data", None) is not None
+    )
 
 
 def group_parent(hass: HomeAssistant | None, address: str) -> str | None:

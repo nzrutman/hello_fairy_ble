@@ -15,7 +15,12 @@ from custom_components.hello_fairy_ble import switch as switch_platform
 from custom_components.hello_fairy_ble.const import DOMAIN
 from custom_components.hello_fairy_ble.light import HelloFairyGroupLight
 from custom_components.hello_fairy_ble.number import HelloFairyGroupNumber
-from custom_components.hello_fairy_ble.select import EFFECT_TO_WIRE, HelloFairyGroupSelect
+from custom_components.hello_fairy_ble.select import (
+    EFFECT_TO_WIRE,
+    GROUP_EFFECTS,
+    GROUP_MODES,
+    HelloFairyGroupSelect,
+)
 
 A1 = "AA:BB:CC:DD:EE:01"
 A2 = "AA:BB:CC:DD:EE:02"
@@ -169,30 +174,28 @@ async def test_group_mode_and_effect_selects(hass):
         data={"entry_type": "group", "name": "Group", "members": [A1, A2]},
     )
     group.add_to_hass(hass)
-    mode = HelloFairyGroupSelect(
-        hass, group, "operating_mode", ("Picture", "Color", "Sound"), "mdi:palette"
-    )
+    mode = HelloFairyGroupSelect(hass, group, "operating_mode", GROUP_MODES, "mdi:palette")
     effect = HelloFairyGroupSelect(
         hass,
         group,
         "effect",
-        ("Still", "Up", "Down", "Left", "Right", "Blink", "Breathe"),
+        GROUP_EFFECTS,
         "mdi:arrow-up-down",
     )
     mode.async_write_ha_state = Mock()
     effect.async_write_ha_state = Mock()
-    assert effect.current_option == "Right"
+    assert effect.current_option == "right"
 
     with patch.object(type(hass.services), "async_call", new_callable=AsyncMock) as call:
-        await effect.async_select_option("Up")
+        await effect.async_select_option("up")
         assert call.await_args.args[1] == "curtain_group_picture"
-        assert call.await_args.args[2]["direction"] == EFFECT_TO_WIRE["Up"]
-        assert effect.current_option == "Up"
+        assert call.await_args.args[2]["direction"] == EFFECT_TO_WIRE["up"]
+        assert effect.current_option == "up"
 
-        await mode.async_select_option("Sound")
+        await mode.async_select_option("sound")
         assert call.await_args.args[1] == "curtain_group_mode"
         assert call.await_args.args[2]["mode"] == "Sound"
-        assert mode.current_option == "Sound"
+        assert mode.current_option == "sound"
 
 
 async def test_switch_platform_skips_virtual_group_entries():

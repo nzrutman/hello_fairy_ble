@@ -1,4 +1,4 @@
-"""Hello Fairy BLE integration with built-in Hello Fairy Studio v2.2.0.
+"""Hello Fairy BLE integration with built-in Hello Fairy Studio v2.3.0.
 
 Generated with aurora@aurora-smart-home (ha-integration-dev skill)
 https://github.com/tonylofgren/aurora-smart-home
@@ -31,7 +31,7 @@ from .const import (
 from .coordinator import HelloFairyCoordinator
 from .curtain_protocol import static_colour
 from .diy_controls import build_playback_commands
-from .group_state import ensure_group_state
+from .group_state import ensure_group_state, loaded_device_entries
 from .orientation import transform_frame, validate_orientation
 from .pixel_protocol import (
     MATRIX_HEIGHT,
@@ -286,10 +286,8 @@ def _normalize_address(address: str) -> str:
 
 def _coordinator_for_address(hass: HomeAssistant, address: str) -> HelloFairyCoordinator:
     wanted = _normalize_address(address)
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        if entry.data.get("entry_type") == "group":
-            continue
-        runtime = getattr(entry, "runtime_data", None)
+    for entry in loaded_device_entries(hass):
+        runtime = entry.runtime_data
         if isinstance(runtime, RuntimeData):
             coordinator = runtime.coordinator
             if _normalize_address(coordinator.device_address) == wanted:
@@ -901,12 +899,15 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
             "Curtain Studio could not register; standard light controls remain available"
         )
     _LOGGER.info(
-        "Hello Fairy integration 2.2.0 loaded; experimental two-picture playback; connection retries and static protocol preserved"
+        "Hello Fairy integration 2.3.0 loaded; experimental two-picture playback; connection retries and static protocol preserved"
     )
     return True
 
 
 async def _async_update_listener(hass: HomeAssistant, config_entry: ConfigEntry):
+    if config_entry.data.get("entry_type") == "group":
+        await hass.config_entries.async_reload(config_entry.entry_id)
+        return
     # Saved string patterns only change the effect list: refresh it without
     # dropping the BLE connection. Connection options need a reload.
     runtime = getattr(config_entry, "runtime_data", None)

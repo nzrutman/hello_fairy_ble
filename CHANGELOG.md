@@ -2,6 +2,17 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
+## 2.3.0
+
+- Add the Studio screenshot to the README (#32).
+- Add profile-specific command framing for BSL78A firmware 4.5.1. Identify the controller on a new connection before selecting the checksum (#23).
+- Add captured picture, microphone music, clock, flip, and remote controls. Include flip and remote readback tests (#24, #25).
+- Add the native text and static image actions, including a two-curtain static canvas (#26, #27).
+- Add virtual curtain groups with ordered membership and group light and control entities, and document the captured capabilities (#28, #29). Thanks to @timlaing for the protocol research, implementation, and tests.
+- Keep the Preset number entity and its restored values alongside the new controls. Apply new preset reports on identified string lights.
+
+- Enable built-in microphone music mode on BSL78A firmware `4.4.1` 400-LED 20x20 curtains (DIY type 3), including valid device-info replies without a microphone tag. Thanks to @jonasseiterle for testing music mode on hardware (#15).
+
 ## 2.2.0
 
 - Bump the integration, Studio header and browser module cache versions to 2.2.0.

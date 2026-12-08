@@ -105,7 +105,7 @@ from .string_protocol import (
 
 _LOGGER = logging.getLogger(__name__)
 
-PATCH_VERSION = "2.2.0"
+PATCH_VERSION = "2.3.0"
 PIXEL_WRITE_DELAY = 0.30  # Capture: successive DA writes 298..309 ms apart.
 DRAW_MODE_SETTLE_DELAY = 0.25  # Capture: D0(00) to first DA = 250.990 ms.
 CACHE_REFRESH_SETTLE_DELAY = 1.5  # Allow peripheral/proxy to resume advertising after disconnect.
@@ -689,13 +689,21 @@ class HelloFairyAPI(NativeControls):
     async def _read_device_info_best_effort_locked(self) -> None:
         """Identify the profile on this connection using only safe info queries.
 
-        The captured BSL78A profile answers ``AA 00 00 BB``; the legacy profile
-        uses ``AA 00 00 AA``. Both are read-only. Stop at the first reply so a
-        device is never sent a second query it does not need.
+        The captured BSL78A profile answers the BB query. Legacy devices
+        use the additive query. On reconnect, try the last known framing first.
         """
+        if self._client is None or not self._client.is_connected:
+            await self._ensure_connected()
         if self._info_client is self._client:
             return
-        for packet in (bytes.fromhex("aa0000bb"), build_packet(0x00, [])):
+        captured_query = bytes.fromhex("aa0000bb")
+        legacy_query = build_packet(0x00, [])
+        queries = (
+            (captured_query, legacy_query)
+            if is_bsl78a(self._device_info)
+            else (legacy_query, captured_query)
+        )
+        for packet in queries:
             self._info_event.clear()
             await self._write_packet_locked(packet, expect_ack=False)
             try:
@@ -709,22 +717,22 @@ class HelloFairyAPI(NativeControls):
     async def _send_command(self, command: list[int], expect_ack: bool = True) -> None:
         """Send an existing AA-prefixed command, optionally waiting for its ACK."""
         async with self._command_lock:
-            if self._info_client is not self._client:
-                await self._read_device_info_best_effort_locked()
-            # Legacy profiles keep the additive checksum. The captured BSL78A
-            # profile uses opcode-scoped framing; unknown opcodes fail closed.
-            packet = frame_curtain(command, bsl78a=is_bsl78a(self._device_info))
+            await self._read_device_info_best_effort_locked()
+            captured = is_bsl78a(self._device_info)
+            if captured and self._info_client is not self._client:
+                raise RuntimeError("The BSL78A profile could not be verified on this connection")
+            packet = frame_curtain(command, bsl78a=captured)
             await self._write_packet_locked(packet, expect_ack=expect_ack)
+
+    async def _require_captured_curtain_locked(self) -> None:
+        await self._read_device_info_best_effort_locked()
+        if self._info_client is not self._client or not is_bsl78a(self._device_info):
+            raise ValueError("This action requires the captured BSL78A / 4.5.1 profile")
 
     async def _send_curtain_command(self, command: list[int], *, expect_ack: bool = True) -> None:
         """Send a captured curtain command, gated to the exact BSL78A profile."""
         async with self._command_lock:
-            if self._info_client is not self._client:
-                await self._read_device_info_best_effort_locked()
-            if not is_bsl78a(self._device_info):
-                raise ValueError(
-                    "Curtain-specific controls require the captured BSL78A / 4.5.1 profile"
-                )
+            await self._require_captured_curtain_locked()
             packet = frame_curtain(command, bsl78a=True)
             await self._write_packet_locked(packet, expect_ack=expect_ack)
 
@@ -823,7 +831,13 @@ class HelloFairyAPI(NativeControls):
                 self.current_preset is None
                 or scene == STORED_PICTURE_SCENE
                 or self.current_preset == STORED_PICTURE_SCENE
-                or (not curtain_units and self.current_preset <= 58)
+                or (
+                    not curtain_units
+                    and (
+                        self.current_preset <= 58
+                        or (self._client is not None and self._info_client is self._client)
+                    )
+                )
             ):
                 self.current_preset = scene
             self.color = None
@@ -1057,8 +1071,6 @@ class HelloFairyAPI(NativeControls):
     # ---------------------------------------------------------------------
 
     async def _query_control_locked(self, command: list[int], event: asyncio.Event) -> None:
-        if not is_bsl78a(self._device_info):
-            raise ValueError("Flip/remote queries require the captured BSL78A / 4.5.1 profile")
         event.clear()
         packet = frame_curtain(command, bsl78a=True)
         await self._write_packet_locked(packet, expect_ack=False)
@@ -1070,16 +1082,14 @@ class HelloFairyAPI(NativeControls):
     async def query_flip(self) -> bool | None:
         """Read the current flip state with the captured `AA E0 00 BB` query."""
         async with self._command_lock:
-            if self._info_client is not self._client:
-                await self._read_device_info_best_effort_locked()
+            await self._require_captured_curtain_locked()
             await self._query_control_locked(flip_query(), self._flip_event)
         return self.flip_enabled
 
     async def query_remote(self) -> bool | None:
         """Read the current remote state with the captured `AA 0F 00 BB` query."""
         async with self._command_lock:
-            if self._info_client is not self._client:
-                await self._read_device_info_best_effort_locked()
+            await self._require_captured_curtain_locked()
             await self._query_control_locked(remote_query(), self._remote_event)
         return self.remote_enabled
 
@@ -1147,13 +1157,14 @@ class HelloFairyAPI(NativeControls):
             text_activate(),
         )
         async with self._command_lock:
-            if self._info_client is not self._client:
-                await self._read_device_info_best_effort_locked()
-            if not is_bsl78a(self._device_info):
-                raise ValueError("Native text requires the captured BSL78A / 4.5.1 profile")
-            for command in sequence:
-                packet = frame_curtain(command, bsl78a=True)
-                await self._write_packet_locked(packet, expect_ack=command[1] == 0xD3)
+            await self._require_captured_curtain_locked()
+            self._diy_transfer_client = self._client
+            try:
+                for command in sequence:
+                    packet = frame_curtain(command, bsl78a=True)
+                    await self._write_packet_locked(packet, expect_ack=command[1] == 0xD3)
+            finally:
+                self._diy_transfer_client = None
         self.requested_native_text = {
             "code_units": len(text),
             "colour": tuple(colour),
@@ -1197,36 +1208,36 @@ class HelloFairyAPI(NativeControls):
         """
         data_packets = static_data_packets(frame)
         async with self._command_lock:
-            await self._ensure_connected()
-            if self._info_client is not self._client:
-                await self._read_device_info_best_effort_locked()
-            if not is_bsl78a(self._device_info):
-                raise ValueError("Static upload requires the captured BSL78A / 4.5.1 profile")
+            await self._require_captured_curtain_locked()
             await self._acquire_real_mtu_locked()
             self._check_static_capacity_locked()
-            control_sequence = (
-                palette_command(),
-                static_init(),
-                static_begin(),
-                static_prepare(),
-            )
-            for command in control_sequence:
-                # The A6 acknowledgement is five bytes and is not an ACK frame;
-                # it is never waited on. D0 ACKs are 4-byte checksummed frames.
-                expect_ack = command[1] != 0xA6
-                await self._write_packet_locked(
-                    frame_curtain(command, bsl78a=True), expect_ack=expect_ack
+            self._diy_transfer_client = self._client
+            try:
+                control_sequence = (
+                    palette_command(),
+                    static_init(),
+                    static_begin(),
+                    static_prepare(),
                 )
-            for packet in data_packets:
-                await self._write_packet_locked(
-                    frame_curtain(packet, bsl78a=True), expect_ack=False
-                )
-                await asyncio.sleep(STATIC_DA_DELAY)
-            for command in (static_commit(), static_apply(), palette_command(), static_final()):
-                expect_ack = command[1] != 0xA6
-                await self._write_packet_locked(
-                    frame_curtain(command, bsl78a=True), expect_ack=expect_ack
-                )
+                for command in control_sequence:
+                    # The A6 acknowledgement is five bytes and is not an ACK frame;
+                    # it is never waited on. D0 ACKs are 4-byte checksummed frames.
+                    expect_ack = command[1] != 0xA6
+                    await self._write_packet_locked(
+                        frame_curtain(command, bsl78a=True), expect_ack=expect_ack
+                    )
+                for packet in data_packets:
+                    await self._write_packet_locked(
+                        frame_curtain(packet, bsl78a=True), expect_ack=False
+                    )
+                    await asyncio.sleep(STATIC_DA_DELAY)
+                for command in (static_commit(), static_apply(), palette_command(), static_final()):
+                    expect_ack = command[1] != 0xA6
+                    await self._write_packet_locked(
+                        frame_curtain(command, bsl78a=True), expect_ack=expect_ack
+                    )
+            finally:
+                self._diy_transfer_client = None
         self._last_static_upload = {
             "pixels": len(frame),
             "packets": len(data_packets),
