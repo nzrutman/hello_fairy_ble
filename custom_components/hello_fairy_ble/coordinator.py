@@ -71,7 +71,7 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         self.device_name = config_entry.data[CONF_NAME]
         self.device_address = config_entry.data[CONF_ADDRESS]
         self.config_entry = config_entry
-        self._last_group_reapply = 0.0
+        self._last_group_reapply: float | None = None
         self._initial_status_task: asyncio.Task[None] | None = None
 
         # Get connection to bluetooth device, if it's already visible. It's fine
@@ -356,7 +356,10 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         if address not in members or not self.curtain_profile_captured:
             return
         now = time.monotonic()
-        if now - self._last_group_reapply < GROUP_REAPPLY_COOLDOWN:
+        if (
+            self._last_group_reapply is not None
+            and now - self._last_group_reapply < GROUP_REAPPLY_COOLDOWN
+        ):
             return
         self._last_group_reapply = now
         try:
@@ -426,12 +429,13 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
 
     async def request_status(self) -> dict:
         result = await self._api.request_status()
-        for query in (self._api.query_flip, self._api.query_remote):
-            try:
-                await query()
-            except TimeoutError, ConnectionError, RuntimeError, ValueError:
-                # A failed optional query must not discard the main report.
-                pass
+        if self.curtain_profile_captured:
+            for query in (self._api.query_flip, self._api.query_remote):
+                try:
+                    await query()
+                except BleakError, ConnectionError, TimeoutError, RuntimeError, ValueError:
+                    # A failed optional query must not discard the main report.
+                    pass
         self._async_push_data()
         return result
 

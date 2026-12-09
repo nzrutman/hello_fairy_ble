@@ -4,6 +4,9 @@
 
 ## 2.3.0
 
+- Restore saved curtain layouts in Studio even when a light has yet to report its type. Edit and preview while identification runs, then remove unread curtains or identify them to send a design.
+- Read each light's state once in the background when Home Assistant first sees it after startup. A failed read leaves **Refresh status** available (#33).
+- Fix native group recovery during the first five minutes after the host boots. Limit optional flip and remote readbacks to supported curtains.
 - Add the Studio screenshot to the README (#32).
 - Add profile-specific command framing for BSL78A firmware 4.5.1. Identify the controller on a new connection before selecting the checksum (#23).
 - Add captured picture, microphone music, clock, flip, and remote controls. Include flip and remote readback tests (#24, #25).

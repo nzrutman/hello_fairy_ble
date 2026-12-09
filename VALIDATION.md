@@ -2,9 +2,12 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
-Release **2.2.0**, based on `main` (`43640cb`).
-
 ## Automated checks (2.3.0)
+
+- 523 tests passed on Home Assistant 2026.9.3 and 523 on 2026.10.1 in offline Python 3.14 containers. Each run reported one blocked socket warning during Home Assistant dependency setup for the options-flow test.
+- 126 browser checks passed in headless Edge. Coverage includes a failed identification read while the restored curtain layout stays open, and removing an unread curtain before sending to the verified curtains.
+- Ruff, Prettier, and hassfest passed. Hassfest found one integration and zero invalid integrations.
+- Startup status tests cover a light already visible before setup, a later Bluetooth advertisement, manual retry after failure, and cancellation on unload.
 
 The combined release includes the captured BSL78A controls, the separate additive music path for firmware 4.4.1, and the Studio screenshot.
 

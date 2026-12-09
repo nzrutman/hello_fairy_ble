@@ -31,8 +31,7 @@ export class HelloFairyStudioPanel extends HTMLElement {
     this._orientations = {};
     this._savingOrientation = false;
     // What the picker chose: "curtain" (the selected curtains), "string", or
-    // "unknown" (a device whose type isn't read yet). The editor only opens once
-    // every chosen device has reported its type.
+    // "unknown" (a device whose type isn't read yet).
     this._kind = null;
     this._stringAddress = null;
     this._unknownAddress = null;
@@ -110,7 +109,7 @@ export class HelloFairyStudioPanel extends HTMLElement {
   _kindOf(address) {
     return this._devices.find((d) => d.address === address)?.kind;
   }
-  /** Chosen devices whose type isn't known yet: no editor is shown until they are. */
+  /** Chosen devices whose type isn't known yet. */
   _pending() {
     const chosen =
       this._kind === "string"
@@ -200,6 +199,7 @@ export class HelloFairyStudioPanel extends HTMLElement {
       const next = (
         this._loaded ? this._selected : this._savedSelection()
       ).filter((a) => curtains.some((d) => d.address === a));
+      if (!this._loaded) this._restoredCurtainLayout = next.length > 0;
       this._selected = next.length
         ? next
         : [
@@ -284,13 +284,15 @@ export class HelloFairyStudioPanel extends HTMLElement {
       (a) => this._devices.find((d) => d.address === a)?.name || a,
     );
     const pending = this._pending();
-    this._$("summary").textContent = pending.length
-      ? `Identifying: ${pending.map((a) => this._devices.find((d) => d.address === a)?.name || a).join(", ")}`
-      : this._kind === "string" && stringLight
-        ? `Editing string light: ${stringLight.name}`
-        : names.length
-          ? `Display layout: ${names.join(" → ")}`
-          : "Your Hello Fairy devices";
+    const restored = this._kind === "curtain" && this._restoredCurtainLayout;
+    this._$("summary").textContent =
+      pending.length && !restored
+        ? `Identifying: ${pending.map((a) => this._devices.find((d) => d.address === a)?.name || a).join(", ")}`
+        : this._kind === "string" && stringLight
+          ? `Editing string light: ${stringLight.name}`
+          : names.length
+            ? `Display layout: ${names.join(" → ")}`
+            : "Your Hello Fairy devices";
     // Open the picker while there is a choice of editors to make.
     if (both && !this._pickerShown) {
       this._$("summary").parentElement.open = true;
@@ -298,9 +300,13 @@ export class HelloFairyStudioPanel extends HTMLElement {
     }
     // Selected curtains are listed in their physical order, followed by unused devices.
     const known = curtains.filter((d) => d.kind === "curtain");
-    const unknown = curtains.filter((d) => d.kind !== "curtain");
+    const unknown = curtains.filter(
+      (d) => d.kind !== "curtain" && !(restored && pending.includes(d.address)),
+    );
     const order = [
-      ...this._selected.filter((a) => this._kindOf(a) === "curtain"),
+      ...this._selected.filter(
+        (a) => restored || this._kindOf(a) === "curtain",
+      ),
       ...known
         .filter((d) => !this._selected.includes(d.address))
         .map((d) => d.address),
@@ -314,7 +320,9 @@ export class HelloFairyStudioPanel extends HTMLElement {
             ? ' <span class="position">· DIY unavailable for this device type</span>'
             : !d.discovered
               ? ' <span class="position">· waiting for Bluetooth discovery</span>'
-              : "";
+              : d.kind === "unknown"
+                ? ' <span class="position">· type not read yet</span>'
+                : "";
         return `<div class="device"><label><input type="checkbox" data-address="${escape(address)}" ${i >= 0 && this._kind === "curtain" ? "checked" : ""}><span>${escape(d.name)}${note}</span></label>${i >= 0 && this._kind === "curtain" ? `<span class="position">${i + 1}${i === 0 ? " · leftmost" : ""}</span><div class="move"><button data-move="-1" data-address="${escape(address)}" aria-label="Move ${escape(d.name)} left" ${i === 0 ? "disabled" : ""}>←</button><button data-move="1" data-address="${escape(address)}" aria-label="Move ${escape(d.name)} right" ${i === this._selected.length - 1 ? "disabled" : ""}>→</button></div>` : ""}</div>`;
       })
       .join("");
@@ -331,7 +339,7 @@ export class HelloFairyStudioPanel extends HTMLElement {
       )
       .join("");
     this._$("devices").innerHTML =
-      (known.length
+      (order.length
         ? `${both ? `<div class="group"><label><input type="radio" name="editing" data-kind="curtain" ${this._kind === "curtain" && !pending.length ? "checked" : ""}>Curtains</label></div>` : ""}${curtainRows}`
         : "") +
       (strings.length
@@ -439,9 +447,11 @@ export class HelloFairyStudioPanel extends HTMLElement {
     this._updateBusy();
     const name =
       this._devices.find((d) => d.address === address)?.name || address;
+    const message = this._$(
+      this._pending().includes(address) ? "identify-message" : "layout-message",
+    );
     const say = (text) => {
-      this._$("layout-message").textContent = text;
-      this._$("identify-message").textContent = text;
+      message.textContent = text;
     };
     say(`Asking ${name} for its type…`);
     try {
@@ -529,11 +539,12 @@ export class HelloFairyStudioPanel extends HTMLElement {
   /** Show the editor for what the picker chose; the other one keeps its state. */
   _showEditor() {
     const pending = this._pending();
+    const restored = this._kind === "curtain" && this._restoredCurtainLayout;
     this._$("identifying").hidden = !pending.length;
     if (pending.length) {
-      // Neither editor until the chosen devices report their type.
-      this._$("curtain-area").hidden = true;
-      this._$("string-editor").hidden = true;
+      this._$("identifying").querySelector(".help").textContent = restored
+        ? "You can edit your saved layout below. Read the device types, or remove unread lights from the layout, to send a design."
+        : "The editor opens once the light reports whether it is a curtain or a string light. Reading the type changes nothing on the light.";
       this._$("identify-devices").innerHTML = pending
         .map((a) => {
           const d = this._devices.find((d) => d.address === a);
@@ -543,12 +554,16 @@ export class HelloFairyStudioPanel extends HTMLElement {
       this._bindIdentify();
       for (const b of this.shadowRoot.querySelectorAll("[data-recheck]"))
         b.onclick = () => this._load();
-      this._$("connection").textContent = "";
-      this._showOrientations();
-      this._updateBusy();
-      return;
+      if (!restored) {
+        this._$("curtain-area").hidden = true;
+        this._$("string-editor").hidden = true;
+        this._$("connection").textContent = "";
+        this._showOrientations();
+        return;
+      }
+    } else {
+      this._$("identify-message").textContent = "";
     }
-    this._$("identify-message").textContent = "";
     const strings = this._kind === "string";
     this._$("curtain-area").hidden = strings;
     this._$("string-editor").hidden = !strings;
@@ -565,9 +580,11 @@ export class HelloFairyStudioPanel extends HTMLElement {
       return;
     }
     this._showCanvas();
-    this._$("connection").textContent = this._devices.length
-      ? "Choose Picture or Animation, pick a pattern or image, set movement and speed, then Send design."
-      : "No loaded Hello Fairy devices. Add or enable the integration, then press Refresh devices.";
+    this._$("connection").textContent = pending.length
+      ? ""
+      : this._devices.length
+        ? "Choose Picture or Animation, pick a pattern or image, set movement and speed, then Send design."
+        : "No loaded Hello Fairy devices. Add or enable the integration, then press Refresh devices.";
     this._showOrientations();
   }
   _showCanvas() {
@@ -590,6 +607,7 @@ export class HelloFairyStudioPanel extends HTMLElement {
     const curtains = this._selected.map((a) =>
       this._devices.find((d) => d.address === a),
     );
+    const identified = curtains.filter((d) => d.kind === "curtain");
     const signature = JSON.stringify(
       curtains.map(({ address, name }) => ({ address, name })),
     );
@@ -601,17 +619,19 @@ export class HelloFairyStudioPanel extends HTMLElement {
       (c) => c.snapshot?.device_info && !c.snapshot.diy_supported,
     );
     this._canvas._orientations = this._orientations;
-    this._canvas.externalBusy = Boolean(this._libraryImportBusy);
     this._canvas.hass = this._hass;
     this._$("device-status").hass = this._hass;
-    this._$("device-status").devices = curtains;
+    this._$("device-status").devices = identified;
+    this._$("device-status").hidden = !identified.length;
     this._$("native-controls").hass = this._hass;
-    this._$("native-controls").devices = curtains;
+    this._$("native-controls").devices = identified;
+    this._$("native-controls").hidden = !identified.length;
     const library = this._$("library");
     library.hass = this._hass;
     library.editor = this._canvas;
     library.addresses = this._selected.slice();
-    library.disabled = Boolean(this._canvas._capabilityBlocked);
+    library.disabled =
+      this._canvas._capabilityBlocked || identified.length !== curtains.length;
   }
   _showOrientations() {
     if (!this._$) return;
@@ -667,6 +687,9 @@ export class HelloFairyStudioPanel extends HTMLElement {
   }
   _updateBusy() {
     if (!this._$) return;
+    this._$("identifying-title").textContent = this._identifying
+      ? "Identifying device…"
+      : "Device types needed";
     this._$("library").editorBusy = Boolean(
       this._canvas?._busy ||
         this._canvas?._loading ||
@@ -677,7 +700,7 @@ export class HelloFairyStudioPanel extends HTMLElement {
     const nativeBusy = Boolean(this._$("native-controls")?._busy);
     if (this._canvas)
       this._canvas.externalBusy = Boolean(
-        this._libraryImportBusy || nativeBusy,
+        this._libraryImportBusy || nativeBusy || this._pending().length,
       );
     this._$("device-status").externalBusy = Boolean(
       this._libraryImportBusy || nativeBusy,

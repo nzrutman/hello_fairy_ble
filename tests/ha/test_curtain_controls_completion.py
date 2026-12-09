@@ -151,12 +151,16 @@ async def test_group_action_persists_members_and_reports_partial_failure(hass):
     assert entry.options["group_members"] == [ADDRESS]
 
 
-async def test_group_reapply_is_throttled_and_profile_gated():
-    entry, coordinator = _bare_coordinator()
+async def test_group_reapply_is_throttled_and_profile_gated(monkeypatch):
+    monkeypatch.setattr(
+        "custom_components.hello_fairy_ble.coordinator.time",
+        SimpleNamespace(monotonic=lambda: 10.0),
+    )
+    entry, _ = _bare_coordinator()
     reapply = object.__new__(HelloFairyCoordinator)
     reapply.config_entry = entry
     reapply.device_address = ADDRESS
-    reapply._last_group_reapply = 0.0
+    reapply._last_group_reapply = None
     reapply.configure_native_group = AsyncMock()
     reapply._api = SimpleNamespace(curtain_profile_captured=False)
     await reapply.async_maybe_reapply_group()

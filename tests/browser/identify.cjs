@@ -1,6 +1,4 @@
-// Hello Fairy Studio: a chosen device whose type isn't read yet (after an HA
-// restart) opens neither editor. The panel shows "Identifying device…", reads the
-// type on its own when the light is discoverable, then opens the editor it needs.
+// First-time identification and restoring a saved curtain layout when reads fail.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -22,7 +20,7 @@ window.requests=[];window.confirm=()=>true;
 let gate;window.release=()=>gate?.();
 const snap={reported:null,last_upload:null,pixel_readback:false};
 const panel=document.querySelector('hello-fairy-studio-panel');window.panel=panel;
-panel.hass={user:{id:'test-admin'},services:{hello_fairy_ble:{}},callService:async()=>{},callWS:async r=>{requests.push(structuredClone(r));
+panel.hass={user:{id:'test-admin'},services:{hello_fairy_ble:{set_frame:{}}},callService:async()=>{},callWS:async r=>{requests.push(structuredClone(r));
  if(r.type==='hello_fairy_ble/studio/devices')return {version:'test',curtains:devices.map(d=>({name:d.name,address:d.address,discovered:d.discovered!==false,snapshot:snap,kind:d.kind,led_count:d.kind==='string'?50:null,current_pattern:null}))};
  if(r.type==='hello_fairy_ble/studio/read_status'){await new Promise(resolve=>gate=resolve);const d=devices.find(d=>d.address===r.address);if(d.fail)throw new Error('No fresh report');d.kind=d.actual;return snap;}
  if(r.type==='hello_fairy_ble/studio/library')return {designs:[],playlist:{items:[],loop:false},status:{state:'stopped',message:'Playlist stopped'}};
@@ -128,12 +126,18 @@ async function check(name, fn) {
   );
 
   await check(
-    "A saved curtain layout survives a restart: both curtains are read, then the curtain editor opens in order",
+    "A failed type read keeps a saved curtain layout editable and blocks sending until the last curtain is identified",
     async () => {
       const { page, studio } = await open(
         [
           { name: "Left", address: A, kind: "unknown", actual: "curtain" },
-          { name: "Right", address: B, kind: "unknown", actual: "curtain" },
+          {
+            name: "Right",
+            address: B,
+            kind: "unknown",
+            actual: "curtain",
+            fail: true,
+          },
         ],
         { saved: JSON.stringify([B, A]) },
       );
@@ -142,9 +146,16 @@ async function check(name, fn) {
       );
       assert.deepEqual(await shown(studio), {
         identifying: true,
-        curtain: false,
+        curtain: true,
         string: false,
       });
+      const canvas = studio.locator("hello-fairy-canvas-editor");
+      assert.ok(await canvas.locator("#send").isDisabled());
+      assert.ok(await canvas.locator("#preview-play").isEnabled());
+      assert.match(
+        await studio.locator("#summary").textContent(),
+        /Right → Left/,
+      );
       assert.equal(
         await studio.locator("#identifying [data-identify]").count(),
         2,
@@ -155,8 +166,22 @@ async function check(name, fn) {
           requests.filter((r) => r.type.endsWith("/read_status")).length === 2,
       );
       await page.evaluate(() => release());
-      await page.waitForFunction(
-        () => !panel.shadowRoot.getElementById("curtain-area").hidden,
+      await page.waitForFunction(() => !panel._loading && !panel._identifying);
+      assert.deepEqual(await shown(studio), {
+        identifying: true,
+        curtain: true,
+        string: false,
+      });
+      assert.ok(await canvas.locator("#send").isDisabled());
+      assert.equal(
+        await page.evaluate(() => panel._$("library").disabled),
+        true,
+      );
+      assert.deepEqual(
+        await page.evaluate(() =>
+          panel._$("native-controls")._devices.map((d) => d.address),
+        ),
+        [A],
       );
       assert.deepEqual(await page.evaluate(() => panel._selected), [B, A]);
       assert.deepEqual(
@@ -170,6 +195,43 @@ async function check(name, fn) {
       assert.match(
         await studio.locator("#summary").textContent(),
         /Right → Left/,
+      );
+      await page.evaluate(() => {
+        devices.find((d) => d.fail).fail = false;
+      });
+      await studio.locator("#identifying [data-identify]").click();
+      await page.waitForFunction(
+        () =>
+          requests.filter((r) => r.type.endsWith("/read_status")).length === 3,
+      );
+      await page.evaluate(() => release());
+      await page.waitForFunction(() => panel._$("identifying").hidden);
+      assert.ok(await canvas.locator("#send").isEnabled());
+      assert.deepEqual(await page.evaluate(() => panel._selected), [B, A]);
+      await page.close();
+    },
+  );
+
+  await check(
+    "Removing an unread curtain lets the verified curtains send without another type read",
+    async () => {
+      const { page, studio } = await open(
+        [
+          { name: "Left", address: A, kind: "curtain" },
+          { name: "Right", address: B, kind: "unknown", discovered: false },
+        ],
+        { saved: JSON.stringify([A, B]) },
+      );
+      const send = studio.locator("hello-fairy-canvas-editor #send");
+      assert.ok(await send.isDisabled());
+      await studio.locator("#summary").click();
+      await studio.locator(`input[data-address="${B}"]`).click();
+      assert.equal(await reads(page), 0);
+      assert.deepEqual(await page.evaluate(() => panel._selected), [A]);
+      assert.ok(await send.isEnabled());
+      assert.equal(
+        await page.evaluate(() => panel._$("library").disabled),
+        false,
       );
       await page.close();
     },
