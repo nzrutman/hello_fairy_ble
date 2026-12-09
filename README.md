@@ -33,6 +33,7 @@ To create a virtual curtain group, choose **Settings → Devices & services → 
 
 ## Troubleshooting
 
+- **Light state after a restart:** When Home Assistant first sees the light over Bluetooth, it requests its status once in the background without turning it on or off. Setup does not wait for the light. If the read fails and the state stays `unknown`, use **Refresh status** to try again; there is no need to toggle the light.
 - **Light not found:** Power on the lights, close the phone app to release its connection, and check that the adapter or proxy is in range. Try **Add integration** for an unnamed curtain. If a proxy holds the connection after a Home Assistant restart, reload it under **Settings → Devices & services → ESPHome** or power-cycle the lights.
 - **Strip flickers or the phone app cannot connect:** Under the device's **Configure → Bluetooth connection**, set **Idle Bluetooth disconnect delay** to 3–10 seconds. The default (`0`) keeps the connection open. A short delay also helps prevent a proxy from holding the connection across restarts.
 - **Studio missing or an upload blocked:** Check that the integration loaded, sign in as an administrator, and refresh the browser. If Studio shows **Identifying device…**, bring the light into range and select **Read device type**. Check **Device status & last sent** for the reported model and layout. If an upload failed, check what the lights are showing before sending again; partial uploads are not retried automatically.

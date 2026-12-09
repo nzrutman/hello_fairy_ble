@@ -24,7 +24,7 @@ Packets are `AA command payload_length [payload] checksum`. The length counts pa
 
 ## Status notifications
 
-The integration listens for device status notifications, including changes made with the remote. **Refresh status**, the `hello_fairy_ble.refresh_status` action, and Studio's **Read device status** request a report explicitly; there is no periodic status poll.
+The integration requests a status report once per entry load, in the background when the light is first seen. After that it listens for status notifications, including changes made with the remote; there is no periodic status poll. **Refresh status**, the `hello_fairy_ble.refresh_status` action, and Studio's **Read device status** can request another report explicitly.
 
 Offsets below are zero-based from the `AA` prefix of a status (`01`) packet, not from its payload:
 

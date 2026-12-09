@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import timedelta
 
+from bleak import BleakError
 from bleak.backends.device import BLEDevice
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
@@ -69,6 +72,7 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         self.device_address = config_entry.data[CONF_ADDRESS]
         self.config_entry = config_entry
         self._last_group_reapply = 0.0
+        self._initial_status_task: asyncio.Task[None] | None = None
 
         # Get connection to bluetooth device, if it's already visible. It's fine
         # if it isn't yet - _async_device_discovered will pick it up later.
@@ -165,8 +169,11 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         )
 
     async def _async_update_data(self) -> HelloFairyApiData:
-        """Refresh coordinator data from the API's cached notification state."""
-        # This method handles periodic updates when push notifications aren't received
+        """Publish cached state; start one background read when the device is first seen."""
+        if self.device_discovered and self._initial_status_task is None:
+            self._initial_status_task = self.hass.async_create_background_task(
+                self._async_read_initial_status(), f"{self.name} initial status", eager_start=False
+            )
         return HelloFairyApiData(
             state=self._api.state,
             brightness=self._api.brightness,
@@ -178,6 +185,12 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
             available_effects=self._effect_names(),
             current_pattern=self._api.current_pattern,
         )
+
+    async def _async_read_initial_status(self) -> None:
+        try:
+            await self._api.request_status()
+        except (BleakError, ConnectionError, TimeoutError, RuntimeError) as err:
+            _LOGGER.warning("Initial status read for %s failed: %s", self.device_name, err)
 
     @property
     def idle_disconnect_seconds(self) -> float:
@@ -442,6 +455,11 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
 
     async def async_shutdown(self) -> None:
         """Release this entry's BLE connection during removal/reload."""
+        await super().async_shutdown()
+        if (task := self._initial_status_task) is not None and not task.done():
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
         try:
             await self._api.disconnect()
         finally:

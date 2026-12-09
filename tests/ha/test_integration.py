@@ -8,6 +8,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from bleak.backends.device import BLEDevice
+from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -15,6 +17,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components import hello_fairy_ble as integration
 from custom_components.hello_fairy_ble.const import DOMAIN
 from custom_components.hello_fairy_ble.coordinator import HelloFairyCoordinator
+from custom_components.hello_fairy_ble.light import HelloFairyLight
+from custom_components.hello_fairy_ble.pixel_protocol import build_packet
 
 from .conftest import ADDRESS
 
@@ -32,24 +36,110 @@ def entry(hass):
     return entry
 
 
-async def test_no_radio_at_startup_and_actual_coordinator(hass, entry):
+@pytest.fixture
+def ble_discovery():
     with (
-        patch(
-            "custom_components.hello_fairy_ble.coordinator.bluetooth.async_ble_device_from_address",
-            return_value=None,
-        ),
-        patch(
-            "custom_components.hello_fairy_ble.coordinator.bluetooth.async_register_callback",
-            return_value=Mock(),
-        ),
-        patch("bleak_retry_connector.establish_connection", AsyncMock()) as connect,
+        patch.object(
+            bluetooth,
+            "async_ble_device_from_address",
+            return_value=BLEDevice(ADDRESS, "String", {}),
+        ) as lookup,
+        patch.object(bluetooth, "async_register_callback", return_value=Mock()) as register,
     ):
+        yield lookup, register
+
+
+@pytest.mark.parametrize(("already_visible", "power"), [(True, False), (False, True)])
+async def test_initial_status_on_first_sighting(
+    hass, entry, ble_discovery, client, already_visible, power
+):
+    from .test_string_patterns import M4_INFO_PACKET
+
+    lookup, register = ble_discovery
+    device = lookup.return_value
+    if not already_visible:
+        lookup.return_value = None
+    requested, reply = asyncio.Event(), asyncio.Event()
+
+    async def write(uuid, packet, response):
+        if packet == bytes.fromhex("aa0000aa"):
+            data = M4_INFO_PACKET
+        else:
+            assert packet == bytes.fromhex("aa0100ab")
+            requested.set()
+            await reply.wait()
+            data = build_packet(0x01, [0, 0, 0, int(power), 2, 201, 0, 100])
+        await client.start_notify.await_args.args[1](None, bytearray(data))
+
+    client.write_gatt_char.side_effect = write
+    with patch(
+        "bleak_retry_connector.establish_connection", AsyncMock(return_value=client)
+    ) as connect:
         coordinator = HelloFairyCoordinator(hass, entry)
+        light = HelloFairyLight(coordinator)
+        discover = register.call_args.args[1]
+        try:
+            async with asyncio.timeout(2):
+                await coordinator.async_config_entry_first_refresh()
+                await hass.async_block_till_done()
+                if not already_visible:
+                    assert not light.available
+                    connect.assert_not_awaited()
+                    lookup.return_value = device
+                    discover(
+                        SimpleNamespace(device=device), bluetooth.BluetoothChange.ADVERTISEMENT
+                    )
+                await requested.wait()
+                assert light.available and light.is_on is None
+                discover(SimpleNamespace(device=device), bluetooth.BluetoothChange.ADVERTISEMENT)
+                await hass.async_block_till_done()
+                reply.set()
+                await hass.async_block_till_done(wait_background_tasks=True)
+            assert light.is_on is power
+            await coordinator.async_refresh()
+            await hass.async_block_till_done(wait_background_tasks=True)
+            assert [call.args[1].hex() for call in client.write_gatt_char.await_args_list] == [
+                "aa0000aa",
+                "aa0100ab",
+            ]
+        finally:
+            reply.set()
+            await coordinator.async_shutdown()
+
+
+async def test_failed_initial_read_leaves_manual_refresh_available(
+    hass, entry, ble_discovery, caplog
+):
+    coordinator = HelloFairyCoordinator(hass, entry)
+    with patch.object(
+        coordinator._api, "request_status", side_effect=[TimeoutError("no reply"), {"power": False}]
+    ) as read:
         await coordinator.async_config_entry_first_refresh()
-        assert coordinator.data.state is None
-        assert not coordinator.device_discovered
-        connect.assert_not_awaited()
+        await hass.async_block_till_done(wait_background_tasks=True)
+        await coordinator.async_refresh()
+        await hass.async_block_till_done(wait_background_tasks=True)
+        read.assert_awaited_once()
+        assert coordinator.last_update_success and coordinator.data.state is None
+        assert "no reply" in caplog.text
+        assert await coordinator.request_status() == {"power": False}
         await coordinator.async_shutdown()
+
+
+async def test_shutdown_cancels_pending_initial_connection(hass, entry, ble_discovery):
+    pending = hass.loop.create_future()
+    started = asyncio.Event()
+
+    async def connect(*args, **kwargs):
+        started.set()
+        return await pending
+
+    with patch("bleak_retry_connector.establish_connection", side_effect=connect):
+        coordinator = HelloFairyCoordinator(hass, entry)
+        async with asyncio.timeout(2):
+            await coordinator.async_config_entry_first_refresh()
+            await started.wait()
+            await coordinator.async_shutdown()
+        assert pending.cancelled()
 
 
 async def test_real_entry_runtime_and_unload(hass, entry):
