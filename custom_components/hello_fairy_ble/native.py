@@ -11,7 +11,8 @@ import logging
 from homeassistant.util import dt as dt_util
 
 from .const import COMMAND_CHARACTERISTIC_UUID, EFFECT_PRESETS
-from .native_capabilities import is_bsl78a_441_profile, is_music_supported, is_researched_profile
+from .curtain_protocol import frame, is_bsl78a
+from .native_capabilities import is_bsl78a_music_profile, is_music_supported, is_researched_profile
 from .native_effects import (
     build_music_command,
     build_scene_speed_command,
@@ -138,11 +139,11 @@ class NativeControls:
         await self._read_device_info_locked()
         full_profile = is_researched_profile(self._device_info)
         if not full_profile and not (
-            action in ("inspect", "music") and is_bsl78a_441_profile(self._device_info)
+            action in ("inspect", "music") and is_bsl78a_music_profile(self._device_info)
         ):
             raise ValueError(
                 "This action requires a researched 25025 (4.6.0 / 4.7.2) 20x20 curtain profile. "
-                "BSL78A (4.4.1) supports built-in microphone music only"
+                "BSL78A (4.4.1 / 4.5.1) supports built-in microphone music only"
             )
         char = self._client.services.get_characteristic(COMMAND_CHARACTERISTIC_UUID)
         if char is None or "write-without-response" not in char.properties:
@@ -287,6 +288,8 @@ class NativeControls:
                 if action == "music":
                     self._in_draw_mode = False
                     self._last_playback = None
+                    if is_bsl78a(self._device_info):
+                        packet = frame(packet[:-1], bsl78a=True)
                 await self._native_write_locked(packet, expect_ack=action == "music")
             self._native_history["sent_at"] = dt_util.utcnow().isoformat()
             if action == "music":

@@ -315,7 +315,7 @@ playlist_resume:
 
 native_control:
   name: Native curtain control
-  description: Inspect or control researched 25025 (4.6.0 / 4.7.2) 20x20 curtains. BSL78A (4.4.1) supports inspection and built-in microphone music only. Commands stop Studio background playback, run once, and require device readback. See STUDIO_GUIDE.md.
+  description: Inspect or control researched 25025 (4.6.0 / 4.7.2) 20x20 curtains. BSL78A (4.4.1 / 4.5.1) supports inspection and built-in microphone music only. Commands stop Studio background playback, run once, and require device readback. See STUDIO_GUIDE.md.
   fields:
     address:
       name: One configured curtain address

@@ -4,6 +4,8 @@ Generated with aurora@aurora-smart-home (ha-integration-dev skill)
 https://github.com/tonylofgren/aurora-smart-home
 """
 
+from .curtain_protocol import is_bsl78a
+
 
 def decode_extensions(data: bytes) -> dict | None:
     """GetDeviceInfoCmd's counted, variable-width extension list.
@@ -70,9 +72,9 @@ def _profile_key(info: dict | None) -> tuple | None:
     )
 
 
-def is_bsl78a_441_profile(info: dict | None) -> bool:
-    """Match the curtain tested with additive-checksum music commands."""
-    return _profile_key(info) == BSL78A_441_PROFILE
+def is_bsl78a_music_profile(info: dict | None) -> bool:
+    """Match the two BSL78A profiles with device-microphone support."""
+    return _profile_key(info) == BSL78A_441_PROFILE or is_bsl78a(info)
 
 
 def is_researched_profile(info: dict | None) -> bool:
@@ -83,12 +85,12 @@ def is_researched_profile(info: dict | None) -> bool:
 def is_music_supported(info: dict | None, extensions: dict | None) -> bool:
     """Return True when built-in device microphone music mode is supported.
 
-    Firmware 4.4.1 can use the built-in mic without tag 08, based on the
-    hardware test in issue #15. Firmware 4.5.1 uses different command framing.
+    The BSL78A profiles support the built-in mic with no tag 08, as shown
+    by the 4.4.1 hardware test and the 4.5.1 app captures.
     """
     if extensions is None:
         return False
     music_mode = extensions.get("music_mode")
-    if is_bsl78a_441_profile(info):
+    if is_bsl78a_music_profile(info):
         return music_mode in (None, 1, 3)
     return is_researched_profile(info) and music_mode == 3

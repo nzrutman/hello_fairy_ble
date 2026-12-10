@@ -165,8 +165,10 @@ def test_bsl78a_captured_device_info_and_music_support():
     assert is_music_supported(info_441, {"music_mode": 2}) is False
     assert is_music_supported({**info_441, "led_count": 300}, {}) is False
     assert is_music_supported({**info_441, "firmware": "9.9.9"}, {}) is False
-    assert is_music_supported(info, {}) is False
-    assert is_music_supported(info, {"music_mode": 3}) is False
+    assert is_music_supported(info, {}) is True
+    assert is_music_supported(info, {"music_mode": 3}) is True
+    assert is_music_supported(info, {"music_mode": 2}) is False
+    assert is_music_supported(info, None) is False
 
     info_25025 = {**info, "model": "25025", "firmware": "4.6.0"}
     assert is_music_supported(info_25025, {}) is False

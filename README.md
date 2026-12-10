@@ -27,7 +27,7 @@ Control Hello Fairy string lights and curtains locally over Bluetooth. Use them 
 Hardware-specific controls depend on firmware:
 
 - **4.4.1:** Built-in microphone music is available in Studio and through the [native curtain controls](STUDIO_GUIDE.md#native-curtain-controls).
-- **4.5.1:** The captured 400-LED, 20 by 20 curtain profile adds picture and music controls, flip and remote settings, clock sync, native text, and static image uploads. The packet sequences were checked against app captures and simulated replies. The complete feature set still needs a hardware test.
+- **4.5.1:** Built-in microphone music is available in Studio. The captured 400-LED, 20 by 20 curtain profile also adds picture controls, flip and remote settings, clock sync, native text, and static image uploads. The packet sequences were checked against app captures and simulated replies. The complete feature set still needs a hardware test.
 
 To create a virtual curtain group, choose **Settings → Devices & services → Add integration → Hello Fairy Bluetooth Lights → Add a curtain group (virtual device)**, select the curtains, and set their left-to-right order. Use **Reconfigure** on the group to change its members or order. See [the Studio guide](STUDIO_GUIDE.md#captured-bsl78a-controls) for the upload and group actions.
 
