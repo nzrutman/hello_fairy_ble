@@ -55,6 +55,20 @@ Under the curtain layout, choose each curtain's clockwise rotation and left/righ
 
 Corrections apply once when Studio, a saved design, playlist, message or clock is sent. The canvas and saved artwork remain in logical coordinates, so a design can be reused on different installations. Corrections rotate first, then apply flips. They do not remap the device's native movement directions. Raw low-level `set_frame`/`set_pixel` actions keep their original coordinates for compatibility.
 
+### Hidden edges (shortened curtains, window frames)
+
+If some LEDs cannot be seen, because the curtain was shortened or part of it hangs behind a window frame, enter the number of hidden columns and rows under **Hidden edges**: Left, Right, Top and Bottom. Count them on the editor canvas, as the artwork is drawn: set rotation and flips first, then send a test picture and adjust the numbers until the shaded cells match the LEDs you cannot see. For example, a curtain cut to 18 × 14 and mounted mirrored behind a window uses Flip left/right, Left 2 and Bottom 6.
+
+The device still receives a full 20 × 20 frame. Studio then:
+
+- shades the hidden cells on the canvas, outlines the visible area and shows its size in the header badge (for example `1 curtain · 20 × 20 · 18 × 14 visible`);
+- selects **Visible area** as the work area, so drawing, patterns and pixel text stay inside it;
+- fits chosen images into the visible area instead of the whole 20 × 20 canvas;
+- centers messages and the clock in the visible area;
+- sends hidden LEDs as off.
+
+With several curtains, the visible area spans from the first curtain's left edge to the last curtain's right edge and uses the largest top and bottom values. Zero hidden edges keep the previous behavior and are not stored.
+
 ## Estimated movement preview
 
 Press **Play preview** beside the canvas to see a separate local simulation. It shows still, directional, looping, blink/breathe and two-picture movement, with each 20×20 curtain simulated independently. It never uploads anything or changes your saved artwork. The preview is in logical artwork coordinates; it does not simulate installation corrections.

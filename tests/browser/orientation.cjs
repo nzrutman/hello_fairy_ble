@@ -159,6 +159,81 @@ async function check(name, fn) {
       assert.deepEqual(result, [0, 19, 399, 380]);
     },
   );
+  await check(
+    "Hidden edges shade the canvas and select the visible area",
+    async () => {
+      const before = await page.evaluate(() => writes.length);
+      await p.locator('[data-orientation="rotation"]').selectOption("0");
+      await page.waitForFunction(
+        () =>
+          !panel._savingOrientation &&
+          state.orientations["AA:BB:CC:DD:EE:01"]?.rotation === 0,
+      );
+      for (const [key, value] of [
+        ["hide_left", "2"],
+        ["hide_bottom", "6"],
+      ]) {
+        await p.locator(`[data-orientation="${key}"]`).fill(value);
+        await p.locator(`[data-orientation="${key}"]`).dispatchEvent("change");
+        await page.waitForFunction(
+          ([k, v]) =>
+            !panel._savingOrientation &&
+            state.orientations["AA:BB:CC:DD:EE:01"]?.[k] === v,
+          [key, Number(value)],
+        );
+      }
+      assert.match(
+        await e.locator("#size-badge").textContent(),
+        /1 curtain · 20 × 20 · 18 × 14 visible/,
+      );
+      assert.equal(await e.locator("#region-target").inputValue(), "visible");
+      assert.deepEqual(await page.evaluate(() => panel._canvas._region), {
+        x: 2,
+        y: 0,
+        width: 18,
+        height: 14,
+      });
+      assert.equal(await page.evaluate(() => writes.length), before);
+    },
+  );
+  await check("Hidden LEDs stay off at transport", async () => {
+    await page.evaluate(() => {
+      panel._canvas._pixels.fill(0);
+      panel._canvas._draw();
+    });
+    await e.locator("#send").click();
+    await page.waitForFunction(() => !panel._canvas._busy);
+    const sent = await page.evaluate(
+      () => writes.filter((c) => c[1] === "set_frame").at(-1)[2].pixels,
+    );
+    assert.equal(sent.filter((v) => v === 0).length, 18 * 14);
+    assert.equal(sent[1], 254);
+    assert.equal(sent[2], 0);
+    assert.equal(sent[13 * 20 + 19], 0);
+    assert.equal(sent[14 * 20 + 19], 254);
+  });
+  await check("Hidden edge controls fit a phone width", async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const overflow = await page.evaluate(() => {
+      const box = panel.shadowRoot.querySelector("#orientation-settings");
+      return box.scrollWidth - box.clientWidth;
+    });
+    assert.ok(overflow <= 0, `overflow ${overflow}px`);
+    await page.setViewportSize({ width: 1000, height: 1000 });
+  });
+  await check(
+    "Browser and Python visible areas match for several curtains",
+    async () => {
+      const area = await page.evaluate(async () => {
+        const { visibleArea } = await import("/orientation.js");
+        return visibleArea([
+          { hide_left: 2, hide_top: 1 },
+          { hide_right: 3, hide_bottom: 6 },
+        ]);
+      });
+      assert.deepEqual(area, { x: 2, y: 1, width: 35, height: 13 });
+    },
+  );
   assert.deepEqual(errors, []);
   fs.writeFileSync(
     path.join(artifacts, "orientation-results.json"),

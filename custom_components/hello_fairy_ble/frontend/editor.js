@@ -3,7 +3,7 @@
  * https://github.com/tonylofgren/aurora-smart-home
  */
 import { PATTERNS, makePattern } from "./patterns.js?v=2.3.0";
-import { transformCurtain } from "./orientation.js?v=2.3.0";
+import { transformCurtain, visibleArea } from "./orientation.js?v=2.3.0";
 import {
   PALETTES,
   checkedRegion,
@@ -151,6 +151,10 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     this._config = config;
     this._width = config.curtains.length * 20;
     this._region = { x: 0, y: 0, width: this._width, height: 20 };
+    this._regionTarget = "all";
+    this._$ = null;
+    this._visibleKey = null;
+    this._updateVisible();
     if (layoutChanged || !this._pixels) {
       this._designKind = "picture";
       this._pictureDraft = null;
@@ -168,6 +172,58 @@ export class HelloFairyCurtainStudio extends HTMLElement {
   set hass(value) {
     this._hass = value;
     this._updateButtons();
+  }
+  get _orientations() {
+    return this._orientationMap;
+  }
+  set _orientations(value) {
+    this._orientationMap = value;
+    this._updateVisible();
+  }
+  /** Recompute the visible area from hidden edges; cheap no-op when unchanged. */
+  _updateVisible() {
+    if (!this._config) return;
+    const list = this._config.curtains.map(
+      (c) => this._orientationMap?.[c.address] || {},
+    );
+    let area, tiles;
+    try {
+      area = visibleArea(list);
+      tiles = list.map((o) => visibleArea([o]));
+    } catch {
+      area = { x: 0, y: 0, width: this._width, height: 20 };
+      tiles = list.map(() => ({ x: 0, y: 0, width: 20, height: 20 }));
+    }
+    const key = JSON.stringify([area, tiles]);
+    if (key === this._visibleKey) return;
+    this._visibleKey = key;
+    this._visible = area;
+    this._visibleTiles = tiles;
+    if (["all", "visible"].includes(this._regionTarget)) {
+      this._regionTarget = this._hasHiddenEdges() ? "visible" : "all";
+      this._region = { ...this._targetRegion(this._regionTarget) };
+    }
+    if (!this._$) return;
+    this._$("size-badge").textContent = this._badgeText();
+    this._$("region-visible").hidden = !this._hasHiddenEdges();
+    this._$("region-target").value = this._regionTarget;
+    this._syncRegion();
+  }
+  _hasHiddenEdges() {
+    return this._visibleTiles?.some((t) => t.width < 20 || t.height < 20);
+  }
+  _targetRegion(target) {
+    return target === "visible"
+      ? this._visible
+      : { x: 0, y: 0, width: this._width, height: 20 };
+  }
+  _badgeText() {
+    const n = this._config.curtains.length;
+    const v = this._visible;
+    return (
+      `${n} curtain${n > 1 ? "s" : ""} · ${this._width} × 20` +
+      (this._hasHiddenEdges() ? ` · ${v.width} × ${v.height} visible` : "")
+    );
   }
   connectedCallback() {
     this._visibilityChanged ||= () => {
@@ -212,7 +268,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       ["Eraser", OFF],
     ];
     this.shadowRoot.innerHTML = `<style>${CSS}</style><ha-card>
-      <header><div><div class="eyebrow">Hello Fairy</div><h2>${esc(this._config.title)}</h2><p>Create a design, choose its movement, then send it.</p></div><span class="badge">${this._config.curtains.length} curtain${this._config.curtains.length > 1 ? "s" : ""} · ${this._width} × 20</span></header>
+      <header><div><div class="eyebrow">Hello Fairy</div><h2>${esc(this._config.title)}</h2><p>Create a design, choose its movement, then send it.</p></div><span class="badge" id="size-badge">${esc(this._badgeText())}</span></header>
       <div class="body"><section class="preview" aria-label="Pattern preview"><div class="preview-head"><strong>YOUR CANVAS</strong><span class="dim">Preview · not live readback</span></div>
       <div class="canvas-wrap"><canvas id="grid" tabindex="0" role="img" aria-label="Editable curtain pixel grid. Arrow keys move; Space paints; Delete erases."></canvas></div>
       <div class="curtain-labels">${this._config.curtains.map((c) => `<span>${esc(c.name)}</span>`).join("")}</div>
@@ -223,7 +279,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       <div class="section"><span class="label">Draw &amp; edit</span><div class="palette">${colors.map(([name, p]) => `<button class="swatch" data-color="${p}" aria-label="${name}" title="${name}" aria-pressed="${p === this._brush}" style="--swatch:${pixelCss(p)}">${p === OFF ? "⌫" : ""}</button>`).join("")}</div><div class="color-row"><input id="color" type="color" value="#ff0000" aria-label="Choose custom brush color"><span id="brush-label">Brush: red</span></div><div class="tools" style="margin-top:10px"><button id="undo">Undo</button><button id="redo">Redo</button></div></div>
       <details class="creative design-tools" id="creative-tools"><summary>Text, palettes, regions &amp; symmetry</summary>
       <p class="info">Edits affect only the current picture in this browser. Every edit is undoable; nothing is sent automatically.</p>
-      <h3>Work area</h3><label for="region-target">Target area</label><select id="region-target"><option value="all">Whole canvas</option>${this._config.curtains.map((c, i) => `<option value="${i}">${esc(c.name)}</option>`).join("")}<option value="custom">Custom rectangle</option></select>
+      <h3>Work area</h3><label for="region-target">Target area</label><select id="region-target"><option value="all">Whole canvas</option><option value="visible" id="region-visible" ${this._hasHiddenEdges() ? "" : "hidden"}>Visible area</option>${this._config.curtains.map((c, i) => `<option value="${i}">${esc(c.name)}</option>`).join("")}<option value="custom">Custom rectangle</option></select>
       <div class="coords">${[
         ["rx", "X", 0, this._width - 1],
         ["ry", "Y", 0, 19],
@@ -418,6 +474,8 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       grid.onlostpointercapture =
         () => this._finishStroke();
     grid.onkeydown = (e) => this._keyPaint(e);
+    $("region-target").value = this._regionTarget;
+    if (this._regionTarget !== "all") this._syncRegion();
     this._draw();
     this._updateButtons();
   }
@@ -451,10 +509,10 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     $("region-target").onchange = () => {
       if ($("region-target").value === "custom") return;
       const n = $("region-target").value;
-      this._region =
-        n === "all"
-          ? { x: 0, y: 0, width: this._width, height: 20 }
-          : { x: Number(n) * 20, y: 0, width: 20, height: 20 };
+      this._regionTarget = n;
+      this._region = ["all", "visible"].includes(n)
+        ? { ...this._targetRegion(n) }
+        : { x: Number(n) * 20, y: 0, width: 20, height: 20 };
       this._syncRegion();
     };
     $("region-apply").onclick = () => {
@@ -474,6 +532,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
           this._width,
         );
         $("region-target").value = "custom";
+        this._regionTarget = "custom";
         this._syncRegion();
       } catch (e) {
         this._message(e.message, "error");
@@ -691,6 +750,38 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       ctx.fillStyle = "#9eb0c8";
       ctx.fillRect(x * 20 - 1, 0, 2, 400);
     }
+    if (this._hasHiddenEdges()) {
+      // Shade LEDs that cannot be seen (Display layout → hidden edges).
+      ctx.fillStyle = "rgba(6, 12, 24, 0.78)";
+      this._visibleTiles.forEach((t, i) => {
+        const left = i * 400;
+        ctx.fillRect(left, 0, 400, t.y * 20);
+        ctx.fillRect(
+          left,
+          (t.y + t.height) * 20,
+          400,
+          (20 - t.y - t.height) * 20,
+        );
+        ctx.fillRect(left, t.y * 20, t.x * 20, t.height * 20);
+        ctx.fillRect(
+          left + (t.x + t.width) * 20,
+          t.y * 20,
+          (20 - t.x - t.width) * 20,
+          t.height * 20,
+        );
+      });
+      const v = this._visible;
+      ctx.strokeStyle = "#f5b342";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 5]);
+      ctx.strokeRect(
+        v.x * 20 + 1,
+        v.y * 20 + 1,
+        v.width * 20 - 2,
+        v.height * 20 - 2,
+      );
+      ctx.setLineDash([]);
+    }
     const r = this._region;
     ctx.strokeStyle = "#39d8bc";
     ctx.lineWidth = 2;
@@ -904,16 +995,27 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       const ctx = c.getContext("2d", { willReadFrequently: true });
       ctx.fillStyle = "#000";
       ctx.fillRect(0, 0, c.width, c.height);
+      // Fit the image to what can be seen, not to hidden edges.
+      const v = this._visible;
+      ctx.beginPath();
+      ctx.rect(v.x, v.y, v.width, v.height);
+      ctx.clip();
       const ratio =
         this._$("fit").value === "cover"
-          ? Math.max(c.width / this._image.width, c.height / this._image.height)
+          ? Math.max(v.width / this._image.width, v.height / this._image.height)
           : Math.min(
-              c.width / this._image.width,
-              c.height / this._image.height,
+              v.width / this._image.width,
+              v.height / this._image.height,
             );
       const w = this._image.width * ratio,
         h = this._image.height * ratio;
-      ctx.drawImage(this._image, (c.width - w) / 2, (20 - h) / 2, w, h);
+      ctx.drawImage(
+        this._image,
+        v.x + (v.width - w) / 2,
+        v.y + (v.height - h) / 2,
+        w,
+        h,
+      );
       const data = ctx.getImageData(0, 0, c.width, 20).data;
       this._pixels = Array.from({ length: c.width * 20 }, (_, i) =>
         rgbToPixel(...data.slice(i * 4, i * 4 + 4)),
