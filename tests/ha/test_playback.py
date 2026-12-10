@@ -235,10 +235,11 @@ async def test_clock_fits_hidden_edges(library):
         {"address": ADDRESS, "flip_h": True, "hide_left": 2, "hide_bottom": 6},
     )
     holding = asyncio.Event()
+    original = library._hold
 
     async def hold(seconds):
         holding.set()
-        await asyncio.Event().wait()
+        await original(seconds)
 
     with patch.object(library, "_hold", hold):
         await library.command("start_clock", {"addresses": [ADDRESS]})
