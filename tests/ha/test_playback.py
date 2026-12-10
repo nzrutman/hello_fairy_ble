@@ -214,6 +214,43 @@ def test_clock_and_rendering_dimensions():
     assert render_clock(datetime(2026, 1, 1, 0, 0), clock_format="12h") == render_pages("12:00")[0]
 
 
+def test_rendering_centers_in_visible_area():
+    """Full-curtain layout is unchanged; a visible area moves text and keeps it inside."""
+    full = render_pages("HI", 20, 0)[0]
+    assert render_pages("HI", 20, 0, area=(0, 0, 20, 20))[0] == full
+    page = render_pages("12:00", 20, 0, area=(2, 0, 18, 14))[0]
+    lit = [(i % 20, i // 20) for i, p in enumerate(page) if p == 0]
+    assert lit and all(2 <= x < 20 and y < 14 for x, y in lit)
+    assert min(y for _, y in lit) == 4  # centered in 14 rows: (14 - 5) // 2
+    icon = render_pages("HI", 20, 0, icon="heart", area=(0, 0, 20, 14))[0]
+    assert all(i // 20 < 14 for i, p in enumerate(icon) if p == 0)
+    with pytest.raises(ValueError):
+        render_pages("HI", 20, area=(4, 0, 18, 14))
+
+
+async def test_clock_fits_hidden_edges(library):
+    c = curtain(library.hass)
+    await library.command(
+        "save_orientation",
+        {"address": ADDRESS, "flip_h": True, "hide_left": 2, "hide_bottom": 6},
+    )
+    holding = asyncio.Event()
+    original = library._hold
+
+    async def hold(seconds):
+        holding.set()
+        await original(seconds)
+
+    with patch.object(library, "_hold", hold):
+        await library.command("start_clock", {"addresses": [ADDRESS]})
+        await holding.wait()
+        await library.stop()
+    sent = c.set_frame.await_args.args[0]
+    lit = [(i % 20, i // 20) for i, p in enumerate(sent) if p != 254]
+    # After the flip, visible artwork x 2..19 is physical x 0..17.
+    assert lit and all(x <= 17 and y < 14 for x, y in lit)
+
+
 async def test_message_stop_does_not_restore_and_preserves_error(library):
     c = curtain(library.hass)
     identifier = await saved(library)
