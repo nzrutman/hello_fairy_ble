@@ -17,6 +17,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.hello_fairy_ble import RuntimeData
 from custom_components.hello_fairy_ble.const import DOMAIN
+from custom_components.hello_fairy_ble.diy_controls import decode_device_info
 from custom_components.hello_fairy_ble.native_capabilities import decode_extensions
 from custom_components.hello_fairy_ble.native_service import async_setup_native, perform_native
 from custom_components.hello_fairy_ble.pixel_protocol import build_packet
@@ -417,14 +418,41 @@ async def test_bsl78a_music_mode_without_tag_08_succeeds_and_malformed_tail_fail
     assert packets == []
 
 
-async def test_bsl78a_451_does_not_send_additive_native_commands(api, client):
+async def test_bsl78a_451_studio_music_uses_captured_framing_and_status_readback(api, client):
     device_info = bytes.fromhex(
         "aa001d342e352e3142534c37384100000000000000000001901401140203010715"
     )
-    await api._handle_notification(None, bytearray(device_info))
+    # The last link knew the profile. A fresh reply is still required on this one.
+    api._device_info = decode_device_info(device_info)
+    api._info_client = None
+    info_query = bytes.fromhex("aa0000bb")
+    music_command = bytes.fromhex("aa03090320320320007803e8bb")
+    status_query = bytes.fromhex("aa0100ab")
+    replies = {
+        info_query: device_info,
+        music_command: build_packet(3, []),
+        status_query: MUSIC_STATUS,
+    }
+
+    async def write(uuid, packet, response):
+        await api._handle_notification(None, bytearray(replies[packet]))
+
+    client.write_gatt_char.side_effect = write
     assert api.studio_snapshot["native"]["music_supported"] is False
-    with pytest.raises(ValueError, match="profile"):
-        await api.inspect_native()
-    with pytest.raises(ValueError, match="profile"):
-        await api.set_native("music", MUSIC)
-    client.write_gatt_char.assert_not_awaited()
+    snapshot = (await api.inspect_native())["native"]
+    assert snapshot["music_supported"] is True
+    assert snapshot["profile_verified"] is False
+    assert snapshot["scene_speed_supported"] is False
+    assert snapshot["timers_supported"] is False
+    with pytest.raises(ValueError, match="supports built-in microphone music only"):
+        await api.set_native("clock_sync", {})
+
+    result = await api.set_native("music", MUSIC)
+    assert [call.args[1] for call in client.write_gatt_char.await_args_list] == [
+        info_query,
+        music_command,
+        status_query,
+    ]
+    assert result["reported"]["microphone"] == "device"
+    assert result["reported"]["music_mode"] == 2
+    assert result["native"]["last_command"]["readback_confirmed"] is True
