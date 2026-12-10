@@ -11,7 +11,7 @@ import logging
 from homeassistant.util import dt as dt_util
 
 from .const import COMMAND_CHARACTERISTIC_UUID, EFFECT_PRESETS
-from .native_capabilities import is_researched_profile
+from .native_capabilities import is_bsl78a_441_profile, is_music_supported, is_researched_profile
 from .native_effects import (
     build_music_command,
     build_scene_speed_command,
@@ -39,7 +39,7 @@ class NativeControls:
         self._native_client = None
         self._native_font = None
         self._native_clock_expected = None
-        self._native_extensions = {}
+        self._native_extensions = None
         self._native_events = {}
         self._native_pending = None
         self._native_speed = None
@@ -55,7 +55,7 @@ class NativeControls:
             event.clear()
         self._native_speed = None
         self._native_banks = {}
-        self._native_extensions = {}
+        self._native_extensions = None
 
     def _handle_native_notification(self, data: bytes) -> bool:
         speed = decode_scene_speed(data)
@@ -99,24 +99,25 @@ class NativeControls:
             and self._client.is_connected
             and self._info_client is self._client
             and self._native_client is self._client
-            and is_researched_profile(self._device_info)
         )
+        full_profile = fresh and is_researched_profile(self._device_info)
         return copy.deepcopy(
             {
-                "profile_verified": fresh,
-                "music_supported": fresh and self._native_extensions.get("music_mode") == 3,
-                "scene_speed_supported": fresh and self._native_speed is not None,
-                "scene_speed": self._native_speed if fresh else None,
-                "timers_supported": fresh and self._timers_verified(),
+                "profile_verified": full_profile,
+                "music_supported": fresh
+                and is_music_supported(self._device_info, self._native_extensions),
+                "scene_speed_supported": full_profile and self._native_speed is not None,
+                "scene_speed": self._native_speed if full_profile else None,
+                "timers_supported": full_profile and self._timers_verified(),
                 "timers": [
                     local_timer(t, self._native_offset())
                     for command in (6, 7)
                     for t in self._native_banks.get(command, [])
                 ]
-                if fresh
+                if full_profile
                 else [],
                 "utc_offset_minutes": self._native_offset(),
-                "font_report": self._native_font if fresh else None,
+                "font_report": self._native_font if full_profile else None,
                 "last_command": self._native_history,
                 "physical_confirmation_required": True,
                 "unavailable": {
@@ -128,22 +129,27 @@ class NativeControls:
             }
         )
 
-    async def _native_prepare_locked(self):
+    async def _native_prepare_locked(self, action: str) -> bool:
         await self._ensure_connected()
         if self._native_client is not self._client:
             self._reset_native_session()
             # A reconnect invalidates all capability grants from the old link.
             self._info_client = None
         await self._read_device_info_locked()
-        if not is_researched_profile(self._device_info):
+        full_profile = is_researched_profile(self._device_info)
+        if not full_profile and not (
+            action in ("inspect", "music") and is_bsl78a_441_profile(self._device_info)
+        ):
             raise ValueError(
-                "New native controls require a researched 25025 (4.6.0 / 4.7.2) 20x20 curtain profile"
+                "This action requires a researched 25025 (4.6.0 / 4.7.2) 20x20 curtain profile. "
+                "BSL78A (4.4.1) supports built-in microphone music only"
             )
         char = self._client.services.get_characteristic(COMMAND_CHARACTERISTIC_UUID)
         if char is None or "write-without-response" not in char.properties:
             raise ValueError(
                 "Native controls require the command characteristic with write-without-response"
             )
+        return full_profile
 
     async def _native_write_locked(self, packet: bytes, *, expect_ack=False):
         # Every new native command fits the baseline ATT MTU23. Large image
@@ -196,7 +202,8 @@ class NativeControls:
     async def inspect_native(self):
         """Explicit app discovery queries. No mode, clock or pixels change."""
         async with self._command_lock:
-            await self._native_prepare_locked()
+            if not await self._native_prepare_locked("inspect"):
+                return self.studio_snapshot
             self._native_speed = None
             self._native_font = None
             self._native_banks = {}
@@ -237,9 +244,13 @@ class NativeControls:
         elif action == "timer":
             packet = build_timer_write(**payload, utc_offset_minutes=self._native_offset())
         async with self._command_lock:
-            await self._native_prepare_locked()
-            if action == "music" and self._native_extensions.get("music_mode") != 3:
-                raise ValueError("Curtain has not advertised its built-in microphone capability")
+            await self._native_prepare_locked(action)
+            if action == "music" and not is_music_supported(
+                self._device_info, self._native_extensions
+            ):
+                raise ValueError(
+                    "Curtain has not advertised compatible built-in microphone support"
+                )
             if action == "scene_speed":
                 if self._native_speed is None:
                     raise ValueError(

@@ -315,7 +315,7 @@ playlist_resume:
 
 native_control:
   name: Native curtain control
-  description: Explicit experimental native action for the researched 25025 firmware 4.6.0 curtain. Inspect first. Mutations stop Studio background playback, run once, and require device readback; physical confirmation is separate. See STUDIO_GUIDE.md.
+  description: Inspect or control researched 25025 (4.6.0 / 4.7.2) 20x20 curtains. BSL78A (4.4.1) supports inspection and built-in microphone music only. Commands stop Studio background playback, run once, and require device readback. See STUDIO_GUIDE.md.
   fields:
     address:
       name: One configured curtain address
@@ -349,6 +349,278 @@ refresh_status:
       example: "AA:BB:CC:DD:EE:FF"
       selector:
         text:
+
+curtain_sync_clock:
+  name: Sync curtain clock
+  description: >-
+    Explicitly synchronise the clock on a captured BSL78A curtain. Omit epoch
+    to use the current UTC time. Sign and offset were zero in every capture;
+    non-zero values are sent only as a last-requested value and are not
+    verified device behaviour.
+  fields:
+    address:
+      name: Bluetooth address
+      required: true
+      selector:
+        text:
+    epoch:
+      name: Unix epoch seconds
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 4294967295
+          mode: box
+    sign:
+      name: Offset sign
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1
+          mode: box
+    offset_minutes:
+      name: Offset minutes
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1439
+          mode: box
+
+curtain_set_builtin_picture:
+  name: Select built-in curtain picture
+  description: >-
+    Select a built-in picture by the five numeric fields observed in the
+    captures. All fields are retransmitted together, including speed at
+    offset 2. Physical category/direction meaning is not claimed; the command
+    is sent only to the captured BSL78A profile. No animation is uploaded.
+  fields:
+    address:
+      name: Bluetooth address
+      required: true
+      selector:
+        text:
+    primary:
+      name: Primary field
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 255
+          mode: box
+    variant:
+      name: Variant field
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 255
+          mode: box
+    speed:
+      name: Speed (0-100)
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: box
+    direction:
+      name: Direction field
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: box
+    brightness:
+      name: Brightness (0-100)
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: box
+
+curtain_set_music:
+  name: Set curtain music style
+  description: >-
+    Select a device-microphone music style on a captured BSL78A curtain using
+    the native command. Phone microphone/audio streaming is never used.
+  fields:
+    address:
+      name: Bluetooth address
+      required: true
+      selector:
+        text:
+    mode:
+      name: Music mode
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 4
+          mode: box
+    sensitivity:
+      name: Sensitivity
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
+    brightness:
+      name: Brightness
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
+    hue:
+      name: Manual hue
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 360
+          mode: box
+    saturation:
+      name: Manual saturation
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: box
+    auto_color:
+      name: Automatic colour
+      required: true
+      selector:
+        boolean:
+
+native_text:
+  name: Display native curtain text
+  description: >-
+    Upload short text through the curtain controller's native text path (DD/D3).
+    This is not software bitmap rendering. Only ASCII printable glyphs and the
+    three captured colour configurations are accepted; longer or unsupported
+    input is rejected before any write. Per-curtain only: native spanning text
+    has no captured evidence and is not claimed.
+  fields:
+    address:
+      name: Bluetooth address
+      required: true
+      selector:
+        text:
+    text:
+      name: Text
+      description: 1 to 15 ASCII printable characters; UTF-16 code units on the wire.
+      required: true
+      selector:
+        text:
+    colour:
+      name: Captured colour configuration
+      description: One of [150,120,90], [30,60,90] or [30,0,150].
+      required: true
+      example: [150, 120, 90]
+      selector:
+        object:
+
+static_image:
+  name: Display static curtain image
+  description: >-
+    Upload one static 20x20 image through the captured D0/A6/DA sequence. No
+    animation, playback or automatic frame replacement is created. Provide
+    either 400 protocol colour bytes or 400 RGB triples.
+  fields:
+    address:
+      name: Bluetooth address
+      required: true
+      selector:
+        text:
+    pixels:
+      name: Protocol colour bytes
+      description: 400 values; 0..180 hue/2, 254 off, 255 white.
+      required: false
+      selector:
+        object:
+    rgb:
+      name: RGB triples
+      description: 400 [r,g,b] triples converted to the controller colour byte.
+      required: false
+      selector:
+        object:
+    orientation:
+      name: Installation correction
+      description: Optional rotation and flips applied once before wire addressing.
+      required: false
+      selector:
+        object:
+
+static_group_image:
+  name: Display static image across a curtain group
+  description: >-
+    Split one 40x20 row-major canvas into two ordered 20x20 tiles and upload
+    each as a static image. Members are written sequentially; a failed member
+    reports a partial outcome. No claim of simultaneous display is made.
+  fields:
+    addresses:
+      name: Ordered curtain addresses
+      required: true
+      example: ["AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02"]
+      selector:
+        object:
+    pixels:
+      name: Protocol colour bytes
+      description: 800 values for the 40x20 canvas.
+      required: false
+      selector:
+        object:
+    rgb:
+      name: RGB triples
+      description: 800 [r,g,b] triples for the 40x20 canvas.
+      required: false
+      selector:
+        object:
+    orientations:
+      name: Per-curtain installation corrections
+      description: Optional list of two orientation objects in address order.
+      required: false
+      selector:
+        object:
+
+curtain_configure_group:
+  name: Configure native curtain group
+  description: >-
+    Configure the listed curtains as one native group. List order defines
+    roles from left to right. Members are configured sequentially through the
+    shared Bluetooth proxy slots. Only the captured BSL78A profile is accepted.
+  fields:
+    addresses:
+      name: Ordered curtain addresses
+      required: true
+      example: ["AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02"]
+      selector:
+        object:
+    flag:
+      name: Group flag
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1
+          mode: box
+
+curtain_release_group:
+  name: Release native curtain group
+  description: Leave the native group using the captured leave-group command.
+  fields:
+    addresses:
+      name: Curtain addresses
+      required: true
+      selector:
+        object:
 
 set_string_pattern:
   name: Set string pattern

@@ -1,15 +1,15 @@
-/** Integration-owned Hello Fairy Studio panel, v2.2.0.
+/** Integration-owned Hello Fairy Studio panel, v2.3.0.
  * One sidebar panel for every device type: the device picker chooses the editor.
  * Curtains get the canvas editor, library and native controls; a string light
  * gets the string editor (string-editor.js).
  * Generated with aurora@aurora-smart-home (ha-integration-dev skill)
  * https://github.com/tonylofgren/aurora-smart-home
  */
-import { normalizeConfig } from "./editor.js?v=2.2.0";
-import "./device-status.js?v=2.2.0";
-import "./library.js?v=2.2.0";
-import "./native-controls.js?v=2.2.0";
-import "./string-editor.js?v=2.2.0";
+import { normalizeConfig } from "./editor.js?v=2.3.0";
+import "./device-status.js?v=2.3.0";
+import "./library.js?v=2.3.0";
+import "./native-controls.js?v=2.3.0";
+import "./string-editor.js?v=2.3.0";
 
 const escape = (s) =>
   String(s).replace(
@@ -31,8 +31,7 @@ export class HelloFairyStudioPanel extends HTMLElement {
     this._orientations = {};
     this._savingOrientation = false;
     // What the picker chose: "curtain" (the selected curtains), "string", or
-    // "unknown" (a device whose type isn't read yet). The editor only opens once
-    // every chosen device has reported its type.
+    // "unknown" (a device whose type isn't read yet).
     this._kind = null;
     this._stringAddress = null;
     this._unknownAddress = null;
@@ -67,7 +66,7 @@ export class HelloFairyStudioPanel extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>
       :host{display:block;height:100%;background:var(--primary-background-color,#eef2f4);color:var(--primary-text-color,#172536);font:14px/1.5 var(--paper-font-body1_-_font-family,system-ui,sans-serif)}*{box-sizing:border-box}.page{height:100%;overflow:auto}.bar{display:flex;align-items:center;gap:14px;height:64px;padding:0 24px;background:var(--app-header-background-color,var(--primary-color,#087f73));color:var(--app-header-text-color,#fff)}h1{font-size:20px;font-weight:500;margin:0}.bar small{margin-left:auto}main{max-width:1120px;margin:auto;padding:24px}.layout{background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#dce5e7);border-radius:14px;padding:14px 18px;margin-bottom:18px}summary{font-weight:600;cursor:pointer;min-height:28px}.help{color:var(--secondary-text-color,#526373);font-size:13px;margin:8px 0 12px}.devices{display:grid;gap:8px}.device{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--divider-color,#dce5e7);padding:7px 0}label{display:flex;align-items:center;gap:8px;flex:1;min-width:180px;min-height:44px}input{width:20px;height:20px}button{font:inherit;min-height:44px;padding:7px 12px;border-radius:8px;color:inherit;background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#dce5e7);cursor:pointer}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #3998df;outline-offset:2px}.orientation-row{gap:10px 16px}.orientation-name{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}.orientation-controls{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}.orientation-field{flex:0 0 auto;min-width:0;white-space:nowrap}.orientation-field select{font:inherit;min-height:36px;padding:4px 8px;border-radius:8px;color:inherit;background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#dce5e7)}.position{font-size:12px;color:var(--secondary-text-color,#526373)}.move{display:flex;gap:6px}#refresh{margin-top:12px}.notice{color:var(--error-color,#b42318);font-size:13px}a{color:var(--primary-color,#087f73)}.empty{padding:24px;background:var(--card-background-color,#fff);border-radius:14px}.menu{color:inherit;background:transparent;border:0;font-size:24px;padding:0 8px}[hidden]{display:none!important}.group{font-weight:600;margin:10px 0 0}.group label{font-weight:600}.identify{min-height:36px;padding:4px 10px}#identifying h2{font-size:16px;margin:0}#connection{margin:8px 0 18px;color:var(--secondary-text-color,#526373)}
       @media(max-width:600px){main{padding:12px}.bar{padding:0 12px}.bar small{display:none}.layout{padding:12px}.move button{padding:7px 10px}}
-    </style><div class="page"><header class="bar"><button id="menu" class="menu" aria-label="Open sidebar" hidden>☰</button><h1>Hello Fairy Studio</h1><small>Hello Fairy · 2.2.0</small></header><main><details class="layout"><summary id="summary">Your Hello Fairy devices</summary><p class="help">Pick what to edit. The editor below follows your choice. Curtains: tick the curtains to use together; their numbered order is left to right, and changing it starts a blank canvas. String lights: pick one.</p><div id="devices" class="devices"></div><button id="refresh">Refresh devices</button><div id="orientation-settings"></div><p class="help">To add another light, use <a href="/config/integrations">Settings → Devices &amp; services</a> and add Hello Fairy Bluetooth Lights.</p><div id="layout-message" class="notice" role="alert"></div></details><div id="connection" role="status" aria-live="polite">Finding your Hello Fairy devices…</div><section id="identifying" class="layout" hidden aria-labelledby="identifying-title"><h2 id="identifying-title">Identifying device…</h2><p class="help">The editor opens once the light reports whether it is a curtain or a string light. Reading the type changes nothing on the light.</p><div id="identify-devices" class="devices"></div><div id="identify-message" class="help" role="status" aria-live="polite"></div></section><div id="curtain-area"><hello-fairy-device-status id="device-status"></hello-fairy-device-status><hello-fairy-native-controls id="native-controls"></hello-fairy-native-controls><div id="editor"></div><hello-fairy-design-library id="library"></hello-fairy-design-library></div><hello-fairy-string-editor id="string-editor" hidden></hello-fairy-string-editor></main></div>`;
+    </style><div class="page"><header class="bar"><button id="menu" class="menu" aria-label="Open sidebar" hidden>☰</button><h1>Hello Fairy Studio</h1><small>Hello Fairy · 2.3.0</small></header><main><details class="layout"><summary id="summary">Your Hello Fairy devices</summary><p class="help">Pick what to edit. The editor below follows your choice. Curtains: tick the curtains to use together; their numbered order is left to right, and changing it starts a blank canvas. String lights: pick one.</p><div id="devices" class="devices"></div><button id="refresh">Refresh devices</button><div id="orientation-settings"></div><p class="help">To add another light, use <a href="/config/integrations">Settings → Devices &amp; services</a> and add Hello Fairy Bluetooth Lights.</p><div id="layout-message" class="notice" role="alert"></div></details><div id="connection" role="status" aria-live="polite">Finding your Hello Fairy devices…</div><section id="identifying" class="layout" hidden aria-labelledby="identifying-title"><h2 id="identifying-title">Identifying device…</h2><p class="help">The editor opens once the light reports whether it is a curtain or a string light. Reading the type changes nothing on the light.</p><div id="identify-devices" class="devices"></div><div id="identify-message" class="help" role="status" aria-live="polite"></div></section><div id="curtain-area"><hello-fairy-device-status id="device-status"></hello-fairy-device-status><hello-fairy-native-controls id="native-controls"></hello-fairy-native-controls><div id="editor"></div><hello-fairy-design-library id="library"></hello-fairy-design-library></div><hello-fairy-string-editor id="string-editor" hidden></hello-fairy-string-editor></main></div>`;
     this._$ = (id) => this.shadowRoot.getElementById(id);
     this._$("refresh").onclick = () => this._load();
     this._$("menu").hidden = !this._narrow;
@@ -110,7 +109,7 @@ export class HelloFairyStudioPanel extends HTMLElement {
   _kindOf(address) {
     return this._devices.find((d) => d.address === address)?.kind;
   }
-  /** Chosen devices whose type isn't known yet: no editor is shown until they are. */
+  /** Chosen devices whose type isn't known yet. */
   _pending() {
     const chosen =
       this._kind === "string"
@@ -200,6 +199,7 @@ export class HelloFairyStudioPanel extends HTMLElement {
       const next = (
         this._loaded ? this._selected : this._savedSelection()
       ).filter((a) => curtains.some((d) => d.address === a));
+      if (!this._loaded) this._restoredCurtainLayout = next.length > 0;
       this._selected = next.length
         ? next
         : [
@@ -284,13 +284,15 @@ export class HelloFairyStudioPanel extends HTMLElement {
       (a) => this._devices.find((d) => d.address === a)?.name || a,
     );
     const pending = this._pending();
-    this._$("summary").textContent = pending.length
-      ? `Identifying: ${pending.map((a) => this._devices.find((d) => d.address === a)?.name || a).join(", ")}`
-      : this._kind === "string" && stringLight
-        ? `Editing string light: ${stringLight.name}`
-        : names.length
-          ? `Display layout: ${names.join(" → ")}`
-          : "Your Hello Fairy devices";
+    const restored = this._kind === "curtain" && this._restoredCurtainLayout;
+    this._$("summary").textContent =
+      pending.length && !restored
+        ? `Identifying: ${pending.map((a) => this._devices.find((d) => d.address === a)?.name || a).join(", ")}`
+        : this._kind === "string" && stringLight
+          ? `Editing string light: ${stringLight.name}`
+          : names.length
+            ? `Display layout: ${names.join(" → ")}`
+            : "Your Hello Fairy devices";
     // Open the picker while there is a choice of editors to make.
     if (both && !this._pickerShown) {
       this._$("summary").parentElement.open = true;
@@ -298,9 +300,13 @@ export class HelloFairyStudioPanel extends HTMLElement {
     }
     // Selected curtains are listed in their physical order, followed by unused devices.
     const known = curtains.filter((d) => d.kind === "curtain");
-    const unknown = curtains.filter((d) => d.kind !== "curtain");
+    const unknown = curtains.filter(
+      (d) => d.kind !== "curtain" && !(restored && pending.includes(d.address)),
+    );
     const order = [
-      ...this._selected.filter((a) => this._kindOf(a) === "curtain"),
+      ...this._selected.filter(
+        (a) => restored || this._kindOf(a) === "curtain",
+      ),
       ...known
         .filter((d) => !this._selected.includes(d.address))
         .map((d) => d.address),
@@ -314,7 +320,9 @@ export class HelloFairyStudioPanel extends HTMLElement {
             ? ' <span class="position">· DIY unavailable for this device type</span>'
             : !d.discovered
               ? ' <span class="position">· waiting for Bluetooth discovery</span>'
-              : "";
+              : d.kind === "unknown"
+                ? ' <span class="position">· type not read yet</span>'
+                : "";
         return `<div class="device"><label><input type="checkbox" data-address="${escape(address)}" ${i >= 0 && this._kind === "curtain" ? "checked" : ""}><span>${escape(d.name)}${note}</span></label>${i >= 0 && this._kind === "curtain" ? `<span class="position">${i + 1}${i === 0 ? " · leftmost" : ""}</span><div class="move"><button data-move="-1" data-address="${escape(address)}" aria-label="Move ${escape(d.name)} left" ${i === 0 ? "disabled" : ""}>←</button><button data-move="1" data-address="${escape(address)}" aria-label="Move ${escape(d.name)} right" ${i === this._selected.length - 1 ? "disabled" : ""}>→</button></div>` : ""}</div>`;
       })
       .join("");
@@ -331,7 +339,7 @@ export class HelloFairyStudioPanel extends HTMLElement {
       )
       .join("");
     this._$("devices").innerHTML =
-      (known.length
+      (order.length
         ? `${both ? `<div class="group"><label><input type="radio" name="editing" data-kind="curtain" ${this._kind === "curtain" && !pending.length ? "checked" : ""}>Curtains</label></div>` : ""}${curtainRows}`
         : "") +
       (strings.length
@@ -439,9 +447,11 @@ export class HelloFairyStudioPanel extends HTMLElement {
     this._updateBusy();
     const name =
       this._devices.find((d) => d.address === address)?.name || address;
+    const message = this._$(
+      this._pending().includes(address) ? "identify-message" : "layout-message",
+    );
     const say = (text) => {
-      this._$("layout-message").textContent = text;
-      this._$("identify-message").textContent = text;
+      message.textContent = text;
     };
     say(`Asking ${name} for its type…`);
     try {
@@ -529,11 +539,12 @@ export class HelloFairyStudioPanel extends HTMLElement {
   /** Show the editor for what the picker chose; the other one keeps its state. */
   _showEditor() {
     const pending = this._pending();
+    const restored = this._kind === "curtain" && this._restoredCurtainLayout;
     this._$("identifying").hidden = !pending.length;
     if (pending.length) {
-      // Neither editor until the chosen devices report their type.
-      this._$("curtain-area").hidden = true;
-      this._$("string-editor").hidden = true;
+      this._$("identifying").querySelector(".help").textContent = restored
+        ? "You can edit your saved layout below. Read the device types, or remove unread lights from the layout, to send a design."
+        : "The editor opens once the light reports whether it is a curtain or a string light. Reading the type changes nothing on the light.";
       this._$("identify-devices").innerHTML = pending
         .map((a) => {
           const d = this._devices.find((d) => d.address === a);
@@ -543,12 +554,16 @@ export class HelloFairyStudioPanel extends HTMLElement {
       this._bindIdentify();
       for (const b of this.shadowRoot.querySelectorAll("[data-recheck]"))
         b.onclick = () => this._load();
-      this._$("connection").textContent = "";
-      this._showOrientations();
-      this._updateBusy();
-      return;
+      if (!restored) {
+        this._$("curtain-area").hidden = true;
+        this._$("string-editor").hidden = true;
+        this._$("connection").textContent = "";
+        this._showOrientations();
+        return;
+      }
+    } else {
+      this._$("identify-message").textContent = "";
     }
-    this._$("identify-message").textContent = "";
     const strings = this._kind === "string";
     this._$("curtain-area").hidden = strings;
     this._$("string-editor").hidden = !strings;
@@ -565,9 +580,11 @@ export class HelloFairyStudioPanel extends HTMLElement {
       return;
     }
     this._showCanvas();
-    this._$("connection").textContent = this._devices.length
-      ? "Choose Picture or Animation, pick a pattern or image, set movement and speed, then Send design."
-      : "No loaded Hello Fairy devices. Add or enable the integration, then press Refresh devices.";
+    this._$("connection").textContent = pending.length
+      ? ""
+      : this._devices.length
+        ? "Choose Picture or Animation, pick a pattern or image, set movement and speed, then Send design."
+        : "No loaded Hello Fairy devices. Add or enable the integration, then press Refresh devices.";
     this._showOrientations();
   }
   _showCanvas() {
@@ -590,6 +607,7 @@ export class HelloFairyStudioPanel extends HTMLElement {
     const curtains = this._selected.map((a) =>
       this._devices.find((d) => d.address === a),
     );
+    const identified = curtains.filter((d) => d.kind === "curtain");
     const signature = JSON.stringify(
       curtains.map(({ address, name }) => ({ address, name })),
     );
@@ -601,17 +619,19 @@ export class HelloFairyStudioPanel extends HTMLElement {
       (c) => c.snapshot?.device_info && !c.snapshot.diy_supported,
     );
     this._canvas._orientations = this._orientations;
-    this._canvas.externalBusy = Boolean(this._libraryImportBusy);
     this._canvas.hass = this._hass;
     this._$("device-status").hass = this._hass;
-    this._$("device-status").devices = curtains;
+    this._$("device-status").devices = identified;
+    this._$("device-status").hidden = !identified.length;
     this._$("native-controls").hass = this._hass;
-    this._$("native-controls").devices = curtains;
+    this._$("native-controls").devices = identified;
+    this._$("native-controls").hidden = !identified.length;
     const library = this._$("library");
     library.hass = this._hass;
     library.editor = this._canvas;
     library.addresses = this._selected.slice();
-    library.disabled = Boolean(this._canvas._capabilityBlocked);
+    library.disabled =
+      this._canvas._capabilityBlocked || identified.length !== curtains.length;
   }
   _showOrientations() {
     if (!this._$) return;
@@ -667,6 +687,9 @@ export class HelloFairyStudioPanel extends HTMLElement {
   }
   _updateBusy() {
     if (!this._$) return;
+    this._$("identifying-title").textContent = this._identifying
+      ? "Identifying device…"
+      : "Device types needed";
     this._$("library").editorBusy = Boolean(
       this._canvas?._busy ||
         this._canvas?._loading ||
@@ -677,7 +700,7 @@ export class HelloFairyStudioPanel extends HTMLElement {
     const nativeBusy = Boolean(this._$("native-controls")?._busy);
     if (this._canvas)
       this._canvas.externalBusy = Boolean(
-        this._libraryImportBusy || nativeBusy,
+        this._libraryImportBusy || nativeBusy || this._pending().length,
       );
     this._$("device-status").externalBusy = Boolean(
       this._libraryImportBusy || nativeBusy,

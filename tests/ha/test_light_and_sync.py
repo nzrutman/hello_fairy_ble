@@ -289,10 +289,9 @@ async def test_speed_number_entity_lifecycle_zero_value_and_validation(hass):
     added = []
     await number_async_setup_entry(hass, entry, added.extend)
 
-    assert len(added) == 2
-    assert isinstance(added[0], HelloFairyPresetNumber)
-    speed_entity = added[1]
-    assert isinstance(speed_entity, HelloFairySpeedNumber)
+    speed_entities = [entity for entity in added if isinstance(entity, HelloFairySpeedNumber)]
+    assert len(speed_entities) == 1
+    speed_entity = speed_entities[0]
     speed_entity.hass = hass
     assert speed_entity.translation_key == "speed"
     assert speed_entity.icon == "mdi:speedometer"

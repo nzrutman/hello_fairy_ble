@@ -2,7 +2,21 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
-Release **2.2.0**, based on `main` (`43640cb`).
+## Automated checks (2.3.0)
+
+- 523 tests passed on Home Assistant 2026.9.3 and 523 on 2026.10.1 in offline Python 3.14 containers. Each run reported one blocked socket warning during Home Assistant dependency setup for the options-flow test.
+- 126 browser checks passed in headless Edge. Coverage includes a failed identification read while the restored curtain layout stays open, and removing an unread curtain before sending to the verified curtains.
+- Ruff, Prettier, and hassfest passed. Hassfest found one integration and zero invalid integrations.
+- Startup status tests cover a light already visible before setup, a later Bluetooth advertisement, manual retry after failure, and cancellation on unload.
+
+The combined release includes the captured BSL78A controls, the separate additive music path for firmware 4.4.1, and the Studio screenshot.
+
+- Check profile identification from a disconnected start, retention of the Preset number entity, and Studio discovery and status with a loaded virtual group.
+- The firmware 4.5.1 codec, text, static image and group tests use captured vectors and simulated replies. Visible behavior of the complete feature set is pending a hardware test.
+
+- Simulated BLE tests cover `4.4.1` capability inspection, additive-checksum music with status readback, and rejection of malformed extension tails and clock, countdown, speed and timer actions on that profile.
+- The `4.5.1` device-info capture from @timlaing (#23) tests rejection of that firmware by the additive native controls. Its captured music command uses a `BB` terminator.
+- The reporter confirmed music mode 1 and status readback on physical `4.4.1` hardware with their local patch (#15). The integration's regression tests use simulated BLE replies.
 
 ## Automated checks (2.2.0)
 

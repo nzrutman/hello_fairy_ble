@@ -2,6 +2,21 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
+## 2.3.0
+
+- Restore saved curtain layouts in Studio even when a light has yet to report its type. Edit and preview while identification runs, then remove unread curtains or identify them to send a design.
+- Read each light's state once in the background when Home Assistant first sees it after startup. A failed read leaves **Refresh status** available (#33).
+- Fix native group recovery during the first five minutes after the host boots. Limit optional flip and remote readbacks to supported curtains.
+- Add the Studio screenshot to the README (#32).
+- Add profile-specific command framing for BSL78A firmware 4.5.1. Identify the controller on a new connection before selecting the checksum (#23).
+- Add captured picture, microphone music, clock, flip, and remote controls. Include flip and remote readback tests (#24, #25).
+- Add the native text and static image actions, including a two-curtain static canvas (#26, #27).
+- Add virtual curtain groups with ordered membership and group light and control entities, and document the captured capabilities (#28, #29).
+- Keep the Preset number entity and its restored values alongside the new controls. Apply new preset reports on identified string lights.
+- Enable built-in microphone music mode on BSL78A firmware `4.4.1` 400-LED 20x20 curtains (DIY type 3), including valid device-info replies without a microphone tag. (#15).
+
+Thanks to **Tim Laing (@timlaing)** for the BSL78A 4.5.1 captures, protocol research, implementation, tests, and documentation (#23 through #29), **Nathan Rutman (@nzrutman)** for the Studio screenshot (#32), and **@jonasseiterle** for reporting the 4.4.1 issue and checking music mode 1 on hardware (#15).
+
 ## 2.2.0
 
 - Bump the integration, Studio header and browser module cache versions to 2.2.0.

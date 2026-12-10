@@ -26,6 +26,7 @@ from .api import InStepUploadUnavailable
 from .const import DOMAIN
 from .coordinator import async_set_two_picture_animations_in_step
 from .diy_controls import build_playback_commands
+from .group_state import loaded_device_entries
 from .orientation import transform_frame, validate_orientation
 from .pixel_protocol import split_virtual_frame, validate_color_byte
 from .rendering import render_clock, render_pages
@@ -574,8 +575,7 @@ class StudioLibrary:
             raise ValueError("Playlist curtains must be unique")
         available = {
             e.runtime_data.coordinator.device_address.upper(): e.runtime_data.coordinator
-            for e in self.hass.config_entries.async_entries(DOMAIN)
-            if getattr(e, "runtime_data", None) is not None
+            for e in loaded_device_entries(self.hass)
         }
         if any(a not in available for a in addresses):
             raise ValueError("A selected curtain is not configured or loaded")

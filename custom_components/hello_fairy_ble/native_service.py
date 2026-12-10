@@ -10,6 +10,7 @@ from homeassistant.components import websocket_api
 from homeassistant.exceptions import HomeAssistantError
 
 from .const import DOMAIN
+from .group_state import loaded_device_entries
 from .library import async_stop_playlist
 from .native_validation import SCHEMAS
 
@@ -22,9 +23,8 @@ async def perform_native(hass, address, action, payload):
     coordinator = next(
         (
             e.runtime_data.coordinator
-            for e in hass.config_entries.async_entries(DOMAIN)
-            if getattr(e, "runtime_data", None) is not None
-            and e.runtime_data.coordinator.device_address.upper() == address.strip().upper()
+            for e in loaded_device_entries(hass)
+            if e.runtime_data.coordinator.device_address.upper() == address.strip().upper()
         ),
         None,
     )

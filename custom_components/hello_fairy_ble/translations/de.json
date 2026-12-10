@@ -6,16 +6,72 @@
                 "description": "Wählen Sie eines der gefundenen Hello Fairy Geräte aus.",
                 "data": {
                     "address": "Gerät"
+                },
+                "menu_options": {
+                    "device": "Gardine hinzufügen",
+                    "group": "Gardinengruppe (virtuelles Gerät) hinzufügen"
                 }
             },
             "bluetooth_confirm": {
                 "title": "Hello Fairy Gerät Einrichtung",
                 "description": "Hello Fairy Licht einrichten: {name} ({address})"
+            },
+            "device": {
+                "title": "Hello Fairy Gardine hinzufügen",
+                "data": {
+                    "address": "Gerät"
+                }
+            },
+            "group": {
+                "title": "Gardinengruppe erstellen",
+                "description": "Wählen Sie die Gardinen für ein virtuelles Gerät.",
+                "data": {
+                    "name": "Gruppenname",
+                    "members": "Gardinen"
+                }
+            },
+            "group_order": {
+                "title": "Gardinen anordnen",
+                "description": "Reihenfolge von links nach rechts festlegen.",
+                "data": {
+                    "order_0": "Gardine 1",
+                    "order_1": "Gardine 2",
+                    "order_2": "Gardine 3",
+                    "order_3": "Gardine 4",
+                    "order_4": "Gardine 5",
+                    "order_5": "Gardine 6",
+                    "order_6": "Gardine 7",
+                    "order_7": "Gardine 8"
+                },
+                "data_description": {
+                    "order_0": "{name_0}",
+                    "order_1": "{name_1}",
+                    "order_2": "{name_2}",
+                    "order_3": "{name_3}",
+                    "order_4": "{name_4}",
+                    "order_5": "{name_5}",
+                    "order_6": "{name_6}",
+                    "order_7": "{name_7}"
+                }
+            },
+            "reconfigure": {
+                "title": "Gardinengruppe neu konfigurieren",
+                "description": "Mitglieder oder Reihenfolge ändern.",
+                "data": {
+                    "name": "Gruppenname",
+                    "members": "Gardinen"
+                }
             }
         },
         "abort": {
             "already_configured": "Gerät ist bereits konfiguriert",
-            "no_devices_found": "Keine Hello Fairy Geräte gefunden"
+            "no_devices_found": "Keine Hello Fairy Geräte gefunden",
+            "no_curtains_configured": "Zuerst mindestens zwei einzelne Gardinen hinzufügen",
+            "not_group": "Nur virtuelle Gruppen können hier neu konfiguriert werden"
+        },
+        "error": {
+            "duplicate_members": "Jede Gardine darf nur einmal erscheinen",
+            "need_two_members": "Mindestens zwei Gardinen auswählen"
         }
     },
     "options": {
@@ -34,7 +90,8 @@
                 "title": "Bluetooth-Verbindung",
                 "description": "Legen Sie eine Inaktivitätsverzögerung für die Bluetooth-Trennung (in Sekunden) fest, um die BLE-Verbindung nach Befehlen zu schließen. 0 lässt die Verbindung dauerhaft geöffnet (Standard). Werte wie 3–10 Sekunden können LED-Streifen-Flackern durch dauerhafte BLE-Verbindungspakete beheben.",
                 "data": {
-                    "idle_disconnect_seconds": "Verzögerung bis zur Bluetooth-Trennung bei Inaktivität (Sekunden)"
+                    "idle_disconnect_seconds": "Verzögerung bis zur Bluetooth-Trennung bei Inaktivität (Sekunden)",
+                    "group_members": "Geordnete Geräteadressen"
                 }
             },
             "edit_pattern": {
@@ -68,7 +125,8 @@
             "name_exists": "Ein Muster mit diesem Namen existiert bereits.",
             "invalid_pattern": "Das Muster konnte nicht gelesen werden.",
             "name_too_long": "Musternamen sind auf {max_length} Zeichen begrenzt.",
-            "too_many_patterns": "Es können höchstens {max_patterns} Muster gespeichert werden. Löschen Sie zuerst eines."
+            "too_many_patterns": "Es können höchstens {max_patterns} Muster gespeichert werden. Löschen Sie zuerst eines.",
+            "duplicate_members": "Jedes Gerät darf nur einmal erscheinen"
         }
     },
     "entity": {
@@ -78,9 +136,92 @@
             }
         },
         "number": {
+            "picture_primary": {
+                "name": "Bild-Primär"
+            },
+            "picture_variant": {
+                "name": "Bild-Variante"
+            },
+            "picture_speed": {
+                "name": "Bild-Geschwindigkeit"
+            },
             "speed": {
-                "name": "Geschwindigkeit"
+                "name": "Bild-Geschwindigkeit"
+            },
+            "brightness": {
+                "name": "Helligkeit"
+            },
+            "music_sensitivity": {
+                "name": "Musik-Empfindlichkeit"
+            },
+            "timer_minutes": {
+                "name": "Timer (Minuten)"
             }
+        },
+        "switch": {
+            "flip": {
+                "name": "Bildspiegelung"
+            },
+            "remote": {
+                "name": "Physische Fernbedienung"
+            },
+            "music_auto_colour": {
+                "name": "Automatische Musikfarbe"
+            }
+        },
+        "select": {
+            "operating_mode": {
+                "name": "Modus",
+                "state": {
+                    "picture": "Bild",
+                    "color": "Farbe",
+                    "sound": "Ton"
+                }
+            },
+            "effect": {
+                "name": "Effekt",
+                "state": {
+                    "still": "Statisch",
+                    "up": "Oben",
+                    "down": "Unten",
+                    "left": "Links",
+                    "right": "Rechts",
+                    "blink": "Blinken",
+                    "breathe": "Atmen"
+                }
+            },
+            "music_style": {
+                "name": "Musikstil",
+                "state": {
+                    "energy": "Energie",
+                    "rhythm": "Rhythmus",
+                    "rolling": "Welle",
+                    "spectrum": "Spektrum"
+                }
+            }
+        },
+        "binary_sensor": {
+            "in_group": {
+                "name": "In Gruppe",
+                "state": {
+                    "on": "In Gruppe",
+                    "off": "Nicht in Gruppe"
+                }
+            }
+        }
+    },
+    "services": {
+        "static_image": {
+            "name": "Statives Gardinenbild anzeigen",
+            "description": "Ein statisches 20x20-Bild übertragen."
+        },
+        "static_group_image": {
+            "name": "Statisches Bild über Gardinengruppe",
+            "description": "Eine 40x20-Fläche in zwei geordnete Kacheln teilen."
+        },
+        "native_text": {
+            "name": "Nativen Gardinentext anzeigen",
+            "description": "Kurzen Text über den nativen DD/D3-Textpfad übertragen."
         }
     },
     "selector": {

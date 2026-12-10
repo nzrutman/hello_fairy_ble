@@ -124,6 +124,8 @@ Expand **Use in Home Assistant automations** in Studio for playlist/design IDs. 
 
 Expand **Native curtain controls · experimental**, choose one curtain, and press **Inspect capabilities**. This reads the device's advertised music support, preset speed, font capability and schedule banks. It does not upload a design, change modes, set the clock or write a schedule. These additional controls require the researched 400-LED model and firmware profile; unsupported or unanswered capabilities remain unavailable. Inspect again after a new connection if a control becomes unavailable.
 
+BSL78A curtains on firmware `4.4.1` support built-in microphone music only. Inspection reads the device profile and music capability on those curtains.
+
 **Built-in music response** uses the microphone in the curtain controller. Choose Energy, Rhythm, Roll or Spectrum, sensitivity and brightness, then press **Start music response**. Home Assistant does not stream audio. Energy uses automatic colors. Other modes allow automatic colors or a hue/saturation setting. This deliberately takes over from a Studio job; select a normal HA preset or upload a Studio design to return to those modes.
 
 **Preset speed** adjusts an active built-in preset after speed support has answered inspection. Select the preset through the normal HA controls first, then set its speed here. The image editor's DIY speed still controls uploaded designs separately.
@@ -139,6 +141,15 @@ Native text upload, extra device storage management, true device-animation pause
 ### One controlled rc5 check
 
 Close the phone app, choose one curtain in **Native curtain controls**, and press **Inspect capabilities**. If music support is available, leave **Energy**, sensitivity 50 and brightness 100 selected, then press **Start music response** once. Play sound near the controller and check whether the curtain responds. Report the visible result and any Studio error. Return to a known HA preset afterward. If inspection leaves music unavailable, report that result without repeatedly sending commands. This is one feature check; rc5 is not physically confirmed merely because the status reply succeeds. The preceding rc3 package was already physically confirmed by the user.
+
+## Captured BSL78A controls
+
+The actions in this section require a BSL78A curtain running firmware 4.5.1 with 400 LEDs in a 20×20 layout. Their packet sequences are covered by capture-based tests. Visible behavior of the complete feature set still needs a hardware test.
+
+- Use the picture number entities or `hello_fairy_ble.curtain_set_builtin_picture` to send all five captured picture fields together. The numeric picture and direction values come from captures. Use `hello_fairy_ble.curtain_set_music` for the built-in microphone, `hello_fairy_ble.curtain_sync_clock` for the clock, and the **Flip** and **Remote** switches for those controls.
+- `hello_fairy_ble.native_text` sends 1 to 15 printable ASCII characters to one curtain using its built-in text mode. The action accepts the three captured color configurations listed in Developer tools.
+- `hello_fairy_ble.static_image` takes 400 RGB triples or protocol color bytes in row-major order. `hello_fairy_ble.static_group_image` takes 800 pixels for a 40×20 canvas and two curtain addresses in left-to-right order. Uploads require a connection that can carry the 95-byte pixel packet. Group transfers run in order and report partial completion if a member fails.
+- Add a virtual curtain group from the integration setup menu, select two configured curtains, then set the left-to-right order. Use the group light and its control entities for group actions, and **Reconfigure** to update membership or order. The group reapplies its saved controller roles on setup.
 
 ## Stop, errors and limits
 

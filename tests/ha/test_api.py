@@ -82,12 +82,14 @@ async def test_unsupported_device_never_gets_diy_or_power(api, client, changes):
 
 
 async def test_fresh_capability_query_is_read_only(api, client):
+    api._info_client = None
     await api._verify_diy_device_locked()
     assert client.write_gatt_char.await_args.args[1] == bytes.fromhex("aa0000aa")
     assert api._device_info == CAPABILITIES
 
 
 async def test_capabilities_missing_fail_before_diy(api, client):
+    api._info_client = None
     client.write_gatt_char.side_effect = None
     original = asyncio.wait_for
     with patch(
@@ -96,7 +98,7 @@ async def test_capabilities_missing_fail_before_diy(api, client):
     ):
         with pytest.raises(RuntimeError, match="capabilities"):
             await api._verify_diy_device_locked()
-    assert [c.args[1][1] for c in client.write_gatt_char.await_args_list] == [0]
+    assert [c.args[1][1] for c in client.write_gatt_char.await_args_list] == [0, 0]
 
 
 async def test_mtu_rejection_no_device_writes(api, verified):
@@ -414,7 +416,9 @@ def _make_pool_harness(pool, count):
             active.discard(address)
 
         async def write(uuid, packet, response):
-            if packet[1] in (2, 3):
+            if packet == bytes.fromhex("aa0000aa"):
+                await owner._handle_notification(None, bytearray(INFO_PACKET))
+            elif packet[1] in (2, 3):
                 cmd = packet[1]
                 await owner._handle_notification(None, bytearray([170, cmd, 0, (170 + cmd) & 255]))
 
@@ -706,7 +710,9 @@ def _make_reconnectable_harness(api):
             fake.is_connected = False
 
         async def write(uuid, packet, response):
-            if packet[1] in (2, 3):
+            if packet == bytes.fromhex("aa0000aa"):
+                await api._handle_notification(None, bytearray(INFO_PACKET))
+            elif packet[1] in (2, 3):
                 cmd = packet[1]
                 await api._handle_notification(None, bytearray([170, cmd, 0, (170 + cmd) & 255]))
 
@@ -752,7 +758,10 @@ async def test_idle_disconnect_closes_after_delay_and_reconnects_on_next_command
             await api.set_color_hsv(240, 100, 80)
             assert len(clients) == 2
             assert api.has_active_connection
-            clients[1].write_gatt_char.assert_awaited_once()
+            assert [call.args[1][1] for call in clients[1].write_gatt_char.await_args_list] == [
+                0,
+                3,
+            ]
             clients[1].disconnect.assert_not_awaited()
 
             await asyncio.sleep(0.08)
@@ -973,6 +982,24 @@ async def test_set_preset_supports_130_pushes_update_and_survives_power_off(api,
     assert api.state is False
     assert api.mode is None
     assert api.current_preset == 130
+
+
+async def test_string_preset_report_updates_high_selected_preset(api, client):
+    api.state = True
+    api._info_client = client
+    api._device_info = {
+        "firmware": "3.1.2",
+        "model": "M4",
+        "led_count": 50,
+        "rows": 1,
+        "columns": 50,
+        "diy_type": 1,
+    }
+    await api.set_preset(111)
+    await api._handle_notification(None, bytearray(build_packet(1, [0, 0, 0, 1, 2, 25, 0, 80])))
+    assert api.current_preset == 25
+    await api.set_brightness(45)
+    assert client.write_gatt_char.await_args.args[1][4] == 25
 
 
 async def test_curtain_remapped_status_notification_does_not_clobber_selected_preset(api, client):
