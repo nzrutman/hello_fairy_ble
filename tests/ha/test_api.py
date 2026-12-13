@@ -123,6 +123,37 @@ async def test_static_and_two_picture_sequences_are_preserved(api, verified):
     assert api.studio_snapshot["pixel_readback"] is False
 
 
+@pytest.mark.parametrize("count", [3, 6, 8])
+async def test_captured_multi_picture_sequence(api, verified, count):
+    api._device_info.update(model="25025", firmware="4.7.2")
+    frames = [[number] * 400 for number in range(count)]
+    with patch("custom_components.hello_fairy_ble.api.asyncio.sleep", AsyncMock()):
+        await api.set_two_picture_animation(frames)
+    packets = [c.args[1] for c in verified.write_gatt_char.await_args_list]
+    assert packets[0] == bytes([0xAA, 0xD0, 4, 5, 100, 100, count, 0x4B + count])
+    assert packets[1] == bytes.fromhex("aad0040564640752")
+    assert bytes.fromhex("aad004056464004b") not in packets
+    for start, slot in enumerate(range(1, count + 1)):
+        begin, *pictures, end = packets[2 + start * 8 : 10 + start * 8]
+        assert begin[1:5] == bytes([0xD7, 2, slot, 0])
+        assert end[1:5] == bytes([0xD7, 2, slot, 2])
+        assert [len(p) for p in pictures] == [242] * 5 + [20]
+        assert all(p[1] == 0xDA and p[3] == slot for p in pictures)
+    assert packets[-2:] == [bytes.fromhex("aad004056464024d"), bytes.fromhex("aadc010087")]
+    assert api.studio_snapshot["animation_max_frames"] == 8
+    assert api.studio_snapshot["last_upload"]["frames"] == frames
+
+
+async def test_multi_picture_rejects_other_firmware_and_large_counts(api, verified):
+    api._device_info.update(model="25025", firmware="4.6.0")
+    with pytest.raises(ValueError, match="firmware 4.7.2"):
+        await api.set_two_picture_animation([[0] * 400] * 3)
+    with pytest.raises(ValueError, match="two to eight"):
+        await api.set_two_picture_animation([[0] * 400] * 9)
+    assert api.studio_snapshot["animation_max_frames"] == 2
+    verified.write_gatt_char.assert_not_awaited()
+
+
 async def test_partial_frame_no_reconnect_or_finalization(api, verified):
     async def write(uuid, packet, response):
         if packet[1] == 218:

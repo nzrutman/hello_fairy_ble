@@ -15,6 +15,7 @@ import {
 } from "./design-tools.js?v=2.4.0";
 import { estimateMovement } from "./movement-preview.js?v=2.4.0";
 const VERSION = "2.4.0";
+const ANIMATION_FRAME_IDS = ["a", "b", "3", "4", "5", "6", "7", "8"];
 const OFF = 254;
 const DEFAULT_CURTAINS = [];
 const esc = (s) =>
@@ -113,7 +114,7 @@ const CSS = `
   footer{border-top:1px solid var(--edge);padding:16px 24px;display:flex;align-items:center;gap:14px;justify-content:space-between}.status{font-size:12px;color:var(--muted);max-width:65%;overflow-wrap:anywhere}.status.error{color:var(--error-color,#b42318)}.status.success{color:var(--primary-text-color,#172536)}.send{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700;white-space:nowrap;padding:10px 18px}.send:hover{background:#06695f}.hidden{display:none}.version{font-size:10px;color:var(--muted);text-align:right;padding:0 24px 8px}
   @container(max-width:650px){header{padding:18px}.body{grid-template-columns:1fr;padding:0 18px 18px;gap:18px}h2{font-size:23px}.badge{font-size:10px}.panel{display:grid;grid-template-columns:1fr 1fr;gap:14px}.section{margin:0}.panel details,.panel .workflow-head{grid-column:1/-1}footer{padding:14px 18px;align-items:stretch;flex-direction:column}.status{max-width:100%}.send{width:100%}.preview{padding:12px;position:static}}
   @container(max-width:380px){.panel{grid-template-columns:1fr}.badge{display:none}}
-  .design-tools{grid-column:1/-1;border-top:1px solid var(--edge);padding-top:14px}.design-tools select{width:100%}.design-tools input[type=range]{display:block;width:100%;min-height:44px;margin:0 0 8px}.design-tools output{float:right;color:var(--muted)}.tools button[aria-pressed=true],.frame-tabs button[aria-pressed=true]{border:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}.frame-tabs{display:flex;gap:8px;margin:12px 0}.frame-tabs button{flex:1;display:grid;justify-items:center;gap:6px}.mini{display:block;width:64px;height:48px;min-width:0!important;max-width:100%;object-fit:contain;border-radius:3px;image-rendering:pixelated;touch-action:auto}.pattern-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}.pattern-grid button{display:grid;justify-items:center;gap:6px;padding:8px;font-size:12px}.pattern-grid .mini{width:48px;height:48px}@container(max-width:650px){.pattern-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  .design-tools{grid-column:1/-1;border-top:1px solid var(--edge);padding-top:14px}.design-tools select{width:100%}.design-tools input[type=range]{display:block;width:100%;min-height:44px;margin:0 0 8px}.design-tools output{float:right;color:var(--muted)}.tools button[aria-pressed=true],.frame-tabs button[aria-pressed=true]{border:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}.frame-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.frame-tabs button{display:grid;min-width:0;justify-items:center;gap:6px}.frame-tabs button[hidden]{display:none}.mini{display:block;width:64px;height:48px;min-width:0!important;max-width:100%;object-fit:contain;border-radius:3px;image-rendering:pixelated;touch-action:auto}.pattern-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}.pattern-grid button{display:grid;justify-items:center;gap:6px;padding:8px;font-size:12px}.pattern-grid .mini{width:48px;height:48px}@container(max-width:650px){.pattern-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
   .creative .coords{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.creative input:not([type=checkbox]),.creative textarea,.creative select{max-width:100%;width:100%;min-height:44px;padding:8px;border:1px solid var(--edge);border-radius:8px;background:var(--surface)}.creative textarea{resize:vertical}.creative .check{display:flex;align-items:center;gap:8px;min-height:44px}.creative label{font-size:12px}.creative .coords label{min-width:0}.creative h3{font-size:13px;margin:12px 0 6px}
   @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
   .preview .canvas-note p{color:#b8c6d8}.preview .tools button{background:#20324b;border-color:#72849d;color:#f1f5fb}.preview .tools button:disabled{background:#18283e;color:#a8b5c8;opacity:.65}
@@ -135,6 +136,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       animation: { movement: "blink", speed: 100, brightness: 100 },
     };
     this._animationFrames = [null, null];
+    this._animationMaxFrames = 2;
     this._cursor = { x: 0, y: 0 };
     this._loadGeneration = 0;
   }
@@ -274,7 +276,13 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       <div class="curtain-labels">${this._config.curtains.map((c) => `<span>${esc(c.name)}</span>`).join("")}</div>
       <div class="canvas-note"><strong>ESTIMATED LOCAL PREVIEW</strong><p>Simulation only: no light commands or pixel readback. Speed and brightness are illustrative; device timing, wrapping and direction may differ. Each curtain moves separately.</p><div class="tools"><button id="preview-play">Play preview</button><button id="preview-stop" disabled>Stop preview</button></div><p id="preview-state" role="status">Stopped. Nothing starts automatically.</p><div id="motion-output" hidden style="display:none"><canvas id="motion-preview" aria-label="Estimated movement simulation"></canvas></div></div><div class="canvas-note" id="position">Click or drag to paint. Keyboard: arrows + Space; Delete to erase.</div></section>
       <section class="panel"><div class="section workflow-head">        <span class="label">Design type</span><div class="tools"><button id="mode-picture" aria-pressed="true">Picture</button><button id="mode-animation" aria-pressed="false">Animation</button></div>
-        <div id="animation" hidden><p class="info">Edit each picture below. Your changes are saved automatically as you switch between them.</p><div class="frame-tabs"><button id="show-a"><canvas class="mini" id="thumb-a"></canvas>First picture</button><button id="show-b"><canvas class="mini" id="thumb-b"></canvas>Second picture</button></div><p class="info" id="animation-state"></p><button id="animation-test">Use pink/green example</button><span hidden><button id="frame-a">Save current as A</button><button id="frame-b">Save current as B</button><button id="send-animation">Upload animation</button></span></div>
+        <div id="animation" hidden><p class="info">Edit each picture below. Your changes are saved automatically as you switch between them.</p><label id="frame-count-label" hidden>Pictures <select id="frame-count">${ANIMATION_FRAME_IDS.slice(
+          1,
+        )
+          .map((_, i) => `<option value="${i + 2}">${i + 2}</option>`)
+          .join(
+            "",
+          )}</select></label><div class="frame-tabs">${ANIMATION_FRAME_IDS.map((id, i) => `<button id="show-${id}" ${i >= 2 ? "hidden" : ""}><canvas class="mini" id="thumb-${id}"></canvas>Picture ${i + 1}</button>`).join("")}</div><p class="info" id="animation-state"></p><button id="animation-test">Use pink/green example</button><span hidden><button id="frame-a">Save current as A</button><button id="frame-b">Save current as B</button><button id="send-animation">Upload animation</button></span></div>
 </div>      <details id="patterns" open><summary>Ready-made patterns</summary><div class="pattern-grid">${PATTERNS.map(([id, name]) => `<button data-pattern="${id}"><canvas class="mini" data-pattern-preview="${id}"></canvas>${name}</button>`).join("")}</div><p class="info">Choose a pattern to edit it. Nothing is sent until you press Send design.</p></details><div class="section"><span class="label">Choose a picture</span><button class="drop" id="choose"><strong>＋ Choose image</strong><small>or drop it here · PNG, JPG, WebP</small></button><input class="hidden" id="image-file" type="file" accept="image/png,image/jpeg,image/webp"><div id="filename" class="file-name">Images stay in your browser.</div><div class="fit-row"><label for="fit" class="small">Image fit</label><select id="fit"><option value="contain">Fit whole image</option><option value="cover">Fill canvas / crop</option></select></div></div>
       <div class="section"><span class="label">Draw &amp; edit</span><div class="palette">${colors.map(([name, p]) => `<button class="swatch" data-color="${p}" aria-label="${name}" title="${name}" aria-pressed="${p === this._brush}" style="--swatch:${pixelCss(p)}">${p === OFF ? "⌫" : ""}</button>`).join("")}</div><div class="color-row"><input id="color" type="color" value="#ff0000" aria-label="Choose custom brush color"><span id="brush-label">Brush: red</span></div><div class="tools" style="margin-top:10px"><button id="undo">Undo</button><button id="redo">Redo</button></div></div>
       <details class="creative design-tools" id="creative-tools"><summary>Text, palettes, regions &amp; symmetry</summary>
@@ -381,8 +389,11 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       this._designKind === "animation" ? this._sendAnimation() : this._send();
     $("frame-a").onclick = () => this._storeAnimationFrame(0);
     $("frame-b").onclick = () => this._storeAnimationFrame(1);
-    $("show-a").onclick = () => this._activateFrame(0);
-    $("show-b").onclick = () => this._activateFrame(1);
+    ANIMATION_FRAME_IDS.forEach((id, i) => {
+      $("show-" + id).onclick = () => this._activateFrame(i);
+    });
+    $("frame-count").onchange = (event) =>
+      this._setAnimationFrameCount(Number(event.target.value));
     $("animation-test").onclick = () => {
       if (this._busy || this._loading) return;
       this._animationFrames = [
@@ -907,21 +918,17 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       this._loading ||
       !available ||
       this._capabilityBlocked ||
-      this._externalBusy;
-    this._$("show-a").disabled =
-      this._busy || this._loading || !this._animationFrames[0];
-    this._$("show-b").disabled =
-      this._busy || this._loading || !this._animationFrames[1];
+      this._externalBusy ||
+      (this._designKind === "animation" &&
+        this._animationFrames.length > this._animationMaxFrames);
     this._$("send-animation").disabled =
       this._busy ||
       this._loading ||
       this._externalBusy ||
       this._capabilityBlocked ||
+      this._animationFrames.length > this._animationMaxFrames ||
       !this._animationFrames.every(Boolean) ||
       !this._hass?.services?.hello_fairy_ble?.set_two_picture_animation;
-    this._$("animation-state").textContent = this._animationFrames
-      .map((f, i) => `${i === 0 ? "A" : "B"}: ${f ? "saved" : "empty"}`)
-      .join(" · ");
     const active = this._busy || this._loading;
     if (active !== this._reportedBusy) {
       this._reportedBusy = active;
@@ -1075,7 +1082,11 @@ export class HelloFairyCurtainStudio extends HTMLElement {
         if (
           !["picture", "animation"].includes(kind) ||
           !Array.isArray(p.frames) ||
-          p.frames.length !== (kind === "animation" ? 2 : 1)
+          (kind === "animation"
+            ? p.frames.length < 2 ||
+              p.frames.length >
+                (this._width === 20 ? ANIMATION_FRAME_IDS.length : 2)
+            : p.frames.length !== 1)
         )
           throw new Error("Invalid design pictures.");
         frames = p.frames.map((f) => validateFrame(f, this._width));
@@ -1135,12 +1146,12 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     this._updateButtons();
     this._message(
       kind === "animation"
-        ? "Choose First picture or Second picture, then draw or choose an image. Press Send design when ready."
+        ? "Choose a picture, then draw or import an image. Press Send design when ready."
         : "Picture mode. Choose a pattern or image, then Send design.",
     );
   }
   _activateFrame(index) {
-    if (this._busy || this._loading) return;
+    if (this._busy || this._loading || !this._animationFrames[index]) return;
     if (this._designKind !== "animation") this._changeKind("animation");
     this._finishStroke();
     this._commitDesign();
@@ -1153,8 +1164,26 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     this._draw();
     this._updateButtons();
     this._message(
-      `Editing ${index === 0 ? "first" : "second"} picture. Changes are saved automatically in this design.`,
+      `Editing ${index + 1} picture. Changes are saved automatically in this design.`,
     );
+  }
+  _setAnimationFrameCount(count) {
+    if (
+      this._busy ||
+      this._loading ||
+      this._designKind !== "animation" ||
+      !Number.isInteger(count) ||
+      count < 2 ||
+      count > this._animationMaxFrames
+    )
+      return;
+    this._finishStroke();
+    this._commitDesign();
+    if (this._activeFrame >= count) this._activateFrame(count - 1);
+    const frames = this._animationFrames.slice(0, count);
+    while (frames.length < count) frames.push(frames.at(-1).slice());
+    this._animationFrames = frames;
+    this._updateButtons();
   }
   _movementOptions(kind) {
     return kind === "animation"
@@ -1199,18 +1228,22 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     $("speed-value").textContent = s.speed + "%";
     $("diy-brightness").value = s.brightness;
     $("brightness-value").textContent = s.brightness + "%";
-    for (let i = 0; i < 2; i++) {
-      const id = i ? "b" : "a";
-      $("show-" + id).disabled = this._busy || this._loading;
-      $("show-" + id).setAttribute(
-        "aria-pressed",
-        String(this._activeFrame === i),
-      );
+    const frameCount = this._animationFrames.length;
+    $("frame-count-label").hidden = this._animationMaxFrames <= 2;
+    $("frame-count").value = String(frameCount);
+    ANIMATION_FRAME_IDS.forEach((id, i) => {
+      const button = $("show-" + id);
+      button.hidden = i >= frameCount;
+      button.disabled =
+        this._busy || this._loading || !this._animationFrames[i];
+      button.setAttribute("aria-pressed", String(this._activeFrame === i));
       if (this._animationFrames[i])
         this._mini($("thumb-" + id), this._animationFrames[i], this._width);
-    }
+    });
     $("animation-state").textContent =
-      "Two pictures · edits stay in this tab until you save the design";
+      frameCount > this._animationMaxFrames
+        ? "Sending more than two pictures requires one 25025 curtain on firmware 4.7.2."
+        : `${frameCount} pictures · save the design to keep your edits`;
     $("apply-playback").disabled =
       this._busy ||
       this._loading ||
@@ -1299,6 +1332,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       this._loading ||
       this._capabilityBlocked ||
       this._externalBusy ||
+      this._animationFrames.length > this._animationMaxFrames ||
       !this._animationFrames.every(Boolean) ||
       !this._hass?.services?.hello_fairy_ble?.set_two_picture_animation
     )
@@ -1315,15 +1349,15 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       for (let i = 0; i < this._config.curtains.length; i++) {
         const curtain = this._config.curtains[i];
         this._message(
-          `Uploading two pictures: ${curtain.name} (${i + 1} of ${this._config.curtains.length})…`,
+          `Uploading ${pictures.length} pictures: ${curtain.name} (${i + 1} of ${this._config.curtains.length})…`,
         );
         await this._hass.callService(
           "hello_fairy_ble",
           "set_two_picture_animation",
           {
             address: curtain.address,
-            frames: [pictures[0][i], pictures[1][i]].map((frame) =>
-              transformCurtain(frame, this._orientations?.[curtain.address]),
+            frames: pictures.map((tiles) =>
+              transformCurtain(tiles[i], this._orientations?.[curtain.address]),
             ),
             experimental: true,
           },

@@ -22,6 +22,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .animation_protocol import MAX_ANIMATION_FRAMES
 from .api import InStepUploadUnavailable
 from .const import DOMAIN
 from .coordinator import async_set_two_picture_animations_in_step
@@ -53,7 +54,9 @@ def validate_design(value: dict) -> dict:
     ):
         raise ValueError("Choose a version-2 design for one to eight 20×20 curtains")
     frames = value.get("frames")
-    if not isinstance(frames, list) or len(frames) != (2 if kind == "animation" else 1):
+    min_frames = 2 if kind == "animation" else 1
+    max_frames = MAX_ANIMATION_FRAMES if kind == "animation" and width == 20 else min_frames
+    if not isinstance(frames, list) or not min_frames <= len(frames) <= max_frames:
         raise ValueError("Design must contain its complete picture(s)")
     for frame in frames:
         if not isinstance(frame, list) or len(frame) != width * 20:

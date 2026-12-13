@@ -618,6 +618,10 @@ export class HelloFairyStudioPanel extends HTMLElement {
     this._canvas._capabilityBlocked = curtains.some(
       (c) => c.snapshot?.device_info && !c.snapshot.diy_supported,
     );
+    this._canvas._animationMaxFrames =
+      curtains.length === 1
+        ? (curtains[0].snapshot?.animation_max_frames ?? 2)
+        : 2;
     this._canvas._orientations = this._orientations;
     this._canvas.hass = this._hass;
     this._$("device-status").hass = this._hass;

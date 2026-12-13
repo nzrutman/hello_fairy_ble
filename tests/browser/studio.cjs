@@ -193,6 +193,38 @@ async function check(name, fn) {
     },
   );
   await check(
+    "Verified single curtain edits and sends up to eight pictures",
+    async () => {
+      assert.equal(await e.locator("#frame-count").isVisible(), false);
+      await page.evaluate(async () => {
+        devices[0].snapshot.animation_max_frames = 8;
+        await panel._load();
+      });
+      await e.locator("#frame-count").selectOption("8");
+      await e.locator("#show-8").click();
+      await e.locator('[data-pattern="arrow"]').click();
+      const artwork = await page.evaluate(() => panel._canvas.exportDesign());
+      assert.equal(artwork.frames.length, 8);
+      await page.evaluate(() => (calls.length = 0));
+      await e.locator("#send").click();
+      await page.waitForFunction(() => !panel._canvas._busy);
+      assert.deepEqual(
+        await page.evaluate(() => calls[0][2].frames),
+        artwork.frames,
+      );
+      await e.locator("#frame-count").selectOption("2");
+      assert.equal(
+        await page.evaluate(() => panel._canvas.exportDesign().frames.length),
+        2,
+      );
+      assert.equal(await e.locator("#show-8").isVisible(), false);
+      await page.evaluate(async () => {
+        delete devices[0].snapshot.animation_max_frames;
+        await panel._load();
+      });
+    },
+  );
+  await check(
     "Apply movement changes controls without another image upload",
     async () => {
       await page.evaluate(() => (calls.length = 0));

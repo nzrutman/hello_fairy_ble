@@ -4,6 +4,7 @@
 
 ## 2.4.0
 
+- Support native animations with up to eight pictures on a single `25025` curtain running firmware `4.7.2`. Studio, saved designs, playlists, and the existing animation action use the verified picture-count sequence. Thanks to @bowow92 for the Bluetooth capture, tested patch, and hardware verification in #37.
 - Add built-in microphone music to Studio for BSL78A curtains on firmware 4.5.1. Studio uses the firmware-specific command framing and verifies the settings the curtain reports. Physical testing on 4.5.1 is still pending. (#35)
 - Add per-curtain hidden edges for shortened or partly obscured curtains, contributed by @brjanicek. Studio fits designs, messages, and clocks inside the largest continuous visible area. The clock keeps all four digits on 17- and 18-column layouts. (#36)
 

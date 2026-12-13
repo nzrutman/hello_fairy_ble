@@ -144,8 +144,8 @@ test_pattern:
         text:
 
 set_two_picture_animation:
-  name: Two-picture animation (experimental)
-  description: Upload exactly two complete pictures using the captured phone sequence. Native playback and cross-curtain timing need physical confirmation. No automatic replay.
+  name: Curtain animation (experimental)
+  description: Upload two complete pictures to one curtain. A verified 25025 curtain on firmware 4.7.2 accepts up to eight pictures. Uploads are never replayed automatically.
   fields:
     address:
       name: Curtain address
@@ -153,8 +153,8 @@ set_two_picture_animation:
       selector:
         text:
     frames:
-      name: Two pictures
-      description: Exactly two lists of 400 row-major colors each.
+      name: Animation pictures
+      description: Lists of 400 row-major colors, one per picture.
       required: true
     experimental:
       name: Enable experimental playback

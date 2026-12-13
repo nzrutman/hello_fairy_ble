@@ -32,7 +32,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 from homeassistant.util import dt as dt_util
 
-from .animation_protocol import build_two_picture_sequence
+from .animation_protocol import animation_frame_limit, build_animation_sequence
 from .const import (
     CMD_COLOR_PRESET,
     CMD_POWER,
@@ -1524,11 +1524,13 @@ class HelloFairyAPI(NativeControls):
         )
 
     async def set_two_picture_animation(self, frames: Sequence[Sequence[int]]) -> None:
-        """Experimental two-slot upload; never reconnect or replay after writes start."""
+        """Upload a captured animation without reconnecting after writes start."""
         frames = tuple(tuple(frame) for frame in frames)
-        sequence = build_two_picture_sequence(frames)  # Validate everything first.
+        sequence = build_animation_sequence(frames)  # Validate every frame before BLE.
         async with self._command_lock:
             await self._prepare_diy_locked()
+            if len(frames) > animation_frame_limit(self._device_info):
+                raise ValueError("More than two pictures require a 25025 curtain on firmware 4.7.2")
             assert self._client is not None
             self._diy_transfer_client = self._client
             stage = "power"
@@ -1541,7 +1543,7 @@ class HelloFairyAPI(NativeControls):
                     await asyncio.sleep(0.1)
                 for stage, packet, delay in sequence:
                     _LOGGER.debug(
-                        "%s two-picture address=%s stage=%s bytes=%d",
+                        "%s animation address=%s stage=%s bytes=%d",
                         PATCH_VERSION,
                         self.address,
                         stage,
@@ -1553,7 +1555,7 @@ class HelloFairyAPI(NativeControls):
                 self._verified_diy_client = None
                 self._verified_diy_source = None
                 _LOGGER.warning(
-                    "%s two-picture aborted at %s for %s; no replay or playback recovery",
+                    "%s animation aborted at %s for %s; no replay or playback recovery",
                     PATCH_VERSION,
                     stage,
                     self.address,
@@ -1570,7 +1572,7 @@ class HelloFairyAPI(NativeControls):
             }
             self._last_playback = None
             _LOGGER.debug(
-                "%s two-picture sequence transmitted for %s; native playback is experimental; "
+                "%s animation sequence transmitted for %s; native playback is experimental; "
                 "physical confirmation required",
                 PATCH_VERSION,
                 self.address,
@@ -1627,6 +1629,7 @@ class HelloFairyAPI(NativeControls):
                 "pixel_readback": False,
                 "native": self._native_snapshot(),
                 "device_info": self._device_info,
+                "animation_max_frames": animation_frame_limit(self._device_info),
                 "diy_supported": self._device_info is not None
                 and (
                     self._device_info.get("led_count"),
@@ -1819,7 +1822,7 @@ def _in_step_sequence(
     ]
     still = build_playback_commands("picture", "still", speed, brightness)[0]
     sequence = [("group place", GROUP_ALONE_PACKET, IN_STEP_DELAY)]
-    for stage, packet, delay in build_two_picture_sequence(frames):
+    for stage, packet, delay in build_animation_sequence(frames):
         if stage == "captured D0 playback":
             # The captured D0 plays at speed 100 until the playback controls arrive.
             packet = build_packet(0xD0, [5, 0x64, speed, 2])
@@ -1881,7 +1884,7 @@ async def set_two_picture_animations_in_step(
     prepared at once. As with set_two_picture_animation, nothing is replayed after writes
     have started.
     """
-    if len(apis) < 2 or len(apis) != len(frames):
+    if len(apis) < 2 or len(apis) != len(frames) or any(len(pair) != 2 for pair in frames):
         raise InStepUploadUnavailable("in-step upload needs one picture pair per curtain (2+)")
     if len({id(api) for api in apis}) != len(apis):
         raise InStepUploadUnavailable("the same curtain is listed more than once")

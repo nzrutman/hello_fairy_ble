@@ -21,6 +21,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from homeassistant.util import dt as dt_util
 
+from .animation_protocol import MAX_ANIMATION_FRAMES
 from .const import (
     CONF_IDLE_DISCONNECT_SECONDS,
     CONF_PATTERNS,
@@ -117,7 +118,9 @@ SET_VIRTUAL_FRAME_SCHEMA = vol.Schema(
 TWO_PICTURE_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_ADDRESS): cv.string,
-        vol.Required("frames"): vol.All(cv.ensure_list, vol.Length(min=2, max=2)),
+        vol.Required("frames"): vol.All(
+            cv.ensure_list, vol.Length(min=2, max=MAX_ANIMATION_FRAMES)
+        ),
         vol.Required("experimental"): True,
     }
 )
@@ -429,8 +432,8 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         if call.data.get("experimental") is not True:
             raise ValueError("experimental must be true for capture-derived playback")
         values = call.data["frames"]
-        if not isinstance(values, list) or len(values) != 2:
-            raise ValueError("exactly two pictures are required")
+        if not isinstance(values, list) or not 2 <= len(values) <= MAX_ANIMATION_FRAMES:
+            raise ValueError("Animations require two to eight complete pictures")
         frames = [_normalize_frame(frame, PIXEL_COUNT) for frame in values]
         coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
         await _stop_playlist(hass)
@@ -898,9 +901,7 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
         _LOGGER.exception(
             "Curtain Studio could not register; standard light controls remain available"
         )
-    _LOGGER.info(
-        "Hello Fairy integration 2.4.0 loaded; experimental two-picture playback; connection retries and static protocol preserved"
-    )
+    _LOGGER.info("Hello Fairy integration 2.4.0 loaded; native curtain animation playback enabled")
     return True
 
 

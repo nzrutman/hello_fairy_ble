@@ -69,9 +69,15 @@ The device still receives a full 20 × 20 frame. Studio then:
 
 With several curtains, Studio uses the largest rectangle of visible LEDs for fitting images, messages and the clock. A hidden column between curtains or a lack of overlapping visible rows can limit this rectangle to one curtain. Set all edges to zero to use the full canvas.
 
+## Native animations
+
+Select **Animation** in the curtain editor and paint or import each picture. A single `25025` 400-LED curtain on firmware `4.7.2` shows a **Pictures** selector for two to eight pictures after Home Assistant reads its profile. Three to eight pictures can be saved, recalled, and played in a playlist for this profile. Other curtain profiles and combined layouts use two pictures.
+
+The existing `hello_fairy_ble.set_two_picture_animation` action also accepts two to eight 400-pixel frames for that one curtain with `experimental: true`. The app capture and hardware test are in [issue #37](https://github.com/nzrutman/hello_fairy_ble/issues/37). The reporter observed that designs survived a power cycle, so avoid repeatedly uploading the same animation in a tight loop.
+
 ## Estimated movement preview
 
-Press **Play preview** beside the canvas to see a separate local simulation. It shows still, directional, looping, blink/breathe and two-picture movement, with each 20×20 curtain simulated independently. It never uploads anything or changes your saved artwork. The preview is in logical artwork coordinates; it does not simulate installation corrections.
+Press **Play preview** beside the canvas to see a separate local simulation. It shows still, directional, looping, blink/breathe and animation playback, with each 20×20 curtain simulated independently. It never uploads anything or changes your saved artwork. The preview is in logical artwork coordinates; it does not simulate installation corrections.
 
 Timing, brightness and wrapping are illustrative, not measurements of the controller's behavior. The numeric speed slider still sends the device's original native value when you deliberately upload/apply settings. The simulation is not a live view or a promise that seamless movement will cross curtain boundaries.
 
