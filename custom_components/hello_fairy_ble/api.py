@@ -1530,7 +1530,9 @@ class HelloFairyAPI(NativeControls):
         async with self._command_lock:
             await self._prepare_diy_locked()
             if len(frames) > animation_frame_limit(self._device_info):
-                raise ValueError("More than two pictures require a 25025 curtain on firmware 4.7.2")
+                raise ValueError(
+                    "More than two pictures require a 25025 curtain on firmware 4.7.2 or 4.8.0"
+                )
             assert self._client is not None
             self._diy_transfer_client = self._client
             stage = "power"

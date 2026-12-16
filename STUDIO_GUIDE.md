@@ -71,7 +71,7 @@ With several curtains, Studio uses the largest rectangle of visible LEDs for fit
 
 ## Native animations
 
-Select **Animation** in the curtain editor and paint or import each picture. A single `25025` 400-LED curtain on firmware `4.7.2` shows a **Pictures** selector for two to eight pictures after Home Assistant reads its profile. Three to eight pictures can be saved, recalled, and played in a playlist for this profile. Other curtain profiles and combined layouts use two pictures.
+Select **Animation** in the curtain editor and paint or import each picture. A single `25025` 400-LED curtain on firmware `4.7.2` or `4.8.0` shows a **Pictures** selector for two to eight pictures after Home Assistant reads its profile. Three to eight pictures can be saved, recalled, and played in a playlist for this profile. Other curtain profiles and combined layouts use two pictures.
 
 The existing `hello_fairy_ble.set_two_picture_animation` action also accepts two to eight 400-pixel frames for that one curtain with `experimental: true`. The app capture and hardware test are in [issue #37](https://github.com/nzrutman/hello_fairy_ble/issues/37). The reporter observed that designs survived a power cycle, so avoid repeatedly uploading the same animation in a tight loop.
 

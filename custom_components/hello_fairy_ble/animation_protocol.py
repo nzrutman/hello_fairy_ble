@@ -16,12 +16,17 @@ from .pixel_protocol import (
 )
 
 MAX_ANIMATION_FRAMES = 8
-EIGHT_PICTURE_PROFILE = ("25025", "4.7.2", 400, 20, 20, 3)
+EIGHT_PICTURE_PROFILES = frozenset(
+    {
+        ("25025", "4.7.2", 400, 20, 20, 3),
+        ("25025", "4.8.0", 400, 20, 20, 3),
+    }
+)
 
 
 def animation_frame_limit(info: dict | None) -> int:
     """Return the largest captured picture count for the reported curtain."""
-    return MAX_ANIMATION_FRAMES if profile_key(info) == EIGHT_PICTURE_PROFILE else 2
+    return MAX_ANIMATION_FRAMES if profile_key(info) in EIGHT_PICTURE_PROFILES else 2
 
 
 def build_animation_sequence(

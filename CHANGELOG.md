@@ -4,10 +4,12 @@
 
 ## 2.4.0
 
-- Support native animations with up to eight pictures on a single `25025` curtain running firmware `4.7.2`. Studio, saved designs, playlists, and the existing animation action use the verified picture-count sequence. Thanks to @bowow92 for the Bluetooth capture, tested patch, and hardware verification in #37.
+- Support native animations with up to eight pictures on a single `25025` curtain running firmware `4.7.2` or `4.8.0`. Studio, saved designs, playlists, and the existing animation action use the verified picture-count sequence. Thanks to @bowow92 for the Bluetooth capture, tested patch, and hardware verification in #37, and @jiriks74 for confirming `4.8.0` in #40.
+- Allowlist `25025` 400-LED 20x20 curtains on firmware `4.8.0` for Studio native controls and built-in microphone music after verifying @jiriks74's `AA 00` capability payload reports `music_mode: 3` (#40).
 - Add built-in microphone music to Studio for BSL78A curtains on firmware 4.5.1. Studio uses the firmware-specific command framing and verifies the settings the curtain reports. Physical testing on 4.5.1 is still pending. (#35)
 - Add per-curtain hidden edges for shortened or partly obscured curtains, contributed by @brjanicek. Studio fits designs, messages, and clocks inside the largest continuous visible area. The clock keeps all four digits on 17- and 18-column layouts. (#36)
-- Keep the integration entry's **Configure** button wired to device options (including **Idle Bluetooth disconnect delay** and named string patterns) instead of opening Hello Fairy Studio, which remains in the sidebar (#39).
+- Keep the integration entry's **Configure** button wired to device options instead of opening Hello Fairy Studio, and fix **Bluetooth connection** options form serialization so **Idle Bluetooth disconnect delay** opens without a frontend error (#39, thanks to @denmaus for reporting and @nzrutman for the selector fix).
+- Hide inapplicable curtain control entities on string lights, remove stale curtain entities when a device is identified as a string, and generalize Add Device setup wording from curtains to devices (#41 by @nzrutman).
 
 ## 2.3.0
 

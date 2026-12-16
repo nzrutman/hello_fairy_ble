@@ -142,7 +142,7 @@ class NativeControls:
             action in ("inspect", "music") and is_bsl78a_music_profile(self._device_info)
         ):
             raise ValueError(
-                "This action requires a researched 25025 (4.6.0 / 4.7.2) 20x20 curtain profile. "
+                "This action requires a researched 25025 (4.6.0 / 4.7.2 / 4.8.0) 20x20 curtain profile. "
                 "BSL78A (4.4.1 / 4.5.1) supports built-in microphone music only"
             )
         char = self._client.services.get_characteristic(COMMAND_CHARACTERISTIC_UUID)

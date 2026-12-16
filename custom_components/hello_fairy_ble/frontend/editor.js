@@ -1242,7 +1242,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     });
     $("animation-state").textContent =
       frameCount > this._animationMaxFrames
-        ? "Sending more than two pictures requires one 25025 curtain on firmware 4.7.2."
+        ? "Sending more than two pictures requires one 25025 curtain on firmware 4.7.2 or 4.8.0."
         : `${frameCount} pictures · save the design to keep your edits`;
     $("apply-playback").disabled =
       this._busy ||

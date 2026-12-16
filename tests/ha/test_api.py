@@ -123,9 +123,10 @@ async def test_static_and_two_picture_sequences_are_preserved(api, verified):
     assert api.studio_snapshot["pixel_readback"] is False
 
 
+@pytest.mark.parametrize("firmware", ["4.7.2", "4.8.0"])
 @pytest.mark.parametrize("count", [3, 6, 8])
-async def test_captured_multi_picture_sequence(api, verified, count):
-    api._device_info.update(model="25025", firmware="4.7.2")
+async def test_captured_multi_picture_sequence(api, verified, firmware, count):
+    api._device_info.update(model="25025", firmware=firmware)
     frames = [[number] * 400 for number in range(count)]
     with patch("custom_components.hello_fairy_ble.api.asyncio.sleep", AsyncMock()):
         await api.set_two_picture_animation(frames)

@@ -145,7 +145,7 @@ test_pattern:
 
 set_two_picture_animation:
   name: Curtain animation (experimental)
-  description: Upload two complete pictures to one curtain. A verified 25025 curtain on firmware 4.7.2 accepts up to eight pictures. Uploads are never replayed automatically.
+  description: Upload two complete pictures to one curtain. A verified 25025 curtain on firmware 4.7.2 or 4.8.0 accepts up to eight pictures. Uploads are never replayed automatically.
   fields:
     address:
       name: Curtain address
@@ -315,7 +315,7 @@ playlist_resume:
 
 native_control:
   name: Native curtain control
-  description: Inspect or control researched 25025 (4.6.0 / 4.7.2) 20x20 curtains. BSL78A (4.4.1 / 4.5.1) supports inspection and built-in microphone music only. Commands stop Studio background playback, run once, and require device readback. See STUDIO_GUIDE.md.
+  description: Inspect or control researched 25025 (4.6.0 / 4.7.2 / 4.8.0) 20x20 curtains. BSL78A (4.4.1 / 4.5.1) supports inspection and built-in microphone music only. Commands stop Studio background playback, run once, and require device readback. See STUDIO_GUIDE.md.
   fields:
     address:
       name: One configured curtain address
