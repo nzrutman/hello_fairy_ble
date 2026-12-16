@@ -19,6 +19,8 @@ async def async_setup_entry(
 ) -> None:
     if config_entry.data.get("entry_type") == "group":
         return
+    if config_entry.runtime_data.is_string:
+        return
     async_add_entities([GroupMembershipSensor(hass, config_entry)])
 
 

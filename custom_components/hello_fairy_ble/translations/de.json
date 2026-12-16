@@ -8,7 +8,7 @@
                     "address": "Gerät"
                 },
                 "menu_options": {
-                    "device": "Gardine hinzufügen",
+                    "device": "Gerät hinzufügen",
                     "group": "Gardinengruppe (virtuelles Gerät) hinzufügen"
                 }
             },
@@ -17,7 +17,7 @@
                 "description": "Hello Fairy Licht einrichten: {name} ({address})"
             },
             "device": {
-                "title": "Hello Fairy Gardine hinzufügen",
+                "title": "Hello Fairy Gerät hinzufügen",
                 "data": {
                     "address": "Gerät"
                 }

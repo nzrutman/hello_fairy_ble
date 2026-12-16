@@ -17,11 +17,13 @@ import voluptuous as vol
 from bleak import BleakError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_DEVICE_PROFILE,
     CONF_IDLE_DISCONNECT_SECONDS,
     CONF_PATTERNS,
     DEFAULT_IDLE_DISCONNECT_SECONDS,
@@ -48,6 +50,7 @@ from .string_protocol import (
     MAX_SAVED_PATTERNS,
     MOTIONS,
     StringPattern,
+    is_string_profile,
 )
 from .studio import async_register_studio_panel, async_remove_studio_if_unused, async_setup_studio
 
@@ -278,6 +281,35 @@ class RuntimeData:
 
     coordinator: HelloFairyCoordinator
     cancel_update_listener: Callable
+    is_string: bool = False
+
+
+@callback
+def _remove_string_curtain_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove obsolete curtain controls for a confirmed string."""
+    registry = er.async_get(hass)
+    controls = {
+        Platform.BINARY_SENSOR: ("in_group",),
+        Platform.NUMBER: (
+            "picture_primary",
+            "picture_variant",
+            "picture_speed",
+            "picture_direction",
+            "music_sensitivity",
+            "music_hue",
+            "music_saturation",
+            "timer",
+        ),
+        Platform.SELECT: ("operating_mode", "effect", "music_style"),
+        Platform.SWITCH: ("flip", "remote", "music_auto_colour"),
+    }
+    for platform, keys in controls.items():
+        for key in keys:
+            entity_id = registry.async_get_entity_id(
+                platform, DOMAIN, f"{entry.data['address']}_{key}"
+            )
+            if entity_id and registry.entities[entity_id].config_entry_id == entry.entry_id:
+                registry.async_remove(entity_id)
 
 
 def _normalize_address(address: str) -> str:
@@ -874,7 +906,10 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
     else:
         coordinator = HelloFairyCoordinator(hass, config_entry)
         await coordinator.async_config_entry_first_refresh()
-        config_entry.runtime_data = RuntimeData(coordinator, cancel_update_listener)
+        is_string = is_string_profile(config_entry.data.get(CONF_DEVICE_PROFILE))
+        config_entry.runtime_data = RuntimeData(coordinator, cancel_update_listener, is_string)
+        if is_string:
+            _remove_string_curtain_entities(hass, config_entry)
 
         members = [
             str(member).strip().upper() for member in config_entry.options.get("group_members", [])
@@ -911,6 +946,11 @@ async def _async_update_listener(hass: HomeAssistant, config_entry: ConfigEntry)
     # Saved string patterns only change the effect list: refresh it without
     # dropping the BLE connection. Connection options need a reload.
     runtime = getattr(config_entry, "runtime_data", None)
+    if isinstance(runtime, RuntimeData) and runtime.is_string != is_string_profile(
+        config_entry.data.get(CONF_DEVICE_PROFILE)
+    ):
+        await hass.config_entries.async_reload(config_entry.entry_id)
+        return
     if isinstance(runtime, RuntimeData) and (
         runtime.coordinator.idle_disconnect_seconds
         == config_entry.options.get(CONF_IDLE_DISCONNECT_SECONDS, DEFAULT_IDLE_DISCONNECT_SECONDS)

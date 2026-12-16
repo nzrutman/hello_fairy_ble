@@ -8,7 +8,7 @@
                     "address": "Dispositivo"
                 },
                 "menu_options": {
-                    "device": "Añadir cortina",
+                    "device": "Añadir dispositivo",
                     "group": "Añadir grupo de cortinas (dispositivo virtual)"
                 }
             },
@@ -17,7 +17,7 @@
                 "description": "Configurar luz Hello Fairy: {name} ({address})"
             },
             "device": {
-                "title": "Añadir cortina Hello Fairy",
+                "title": "Añadir dispositivo Hello Fairy",
                 "data": {
                     "address": "Dispositivo"
                 }

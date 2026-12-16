@@ -8,7 +8,7 @@
                     "address": "Device"
                 },
                 "menu_options": {
-                    "device": "Add a curtain",
+                    "device": "Add a device",
                     "group": "Add a curtain group (virtual device)"
                 }
             },
@@ -17,7 +17,7 @@
                 "description": "Set up Hello Fairy light: {name} ({address})"
             },
             "device": {
-                "title": "Add a Hello Fairy curtain",
+                "title": "Add a Hello Fairy device",
                 "data": {
                     "address": "Device"
                 }

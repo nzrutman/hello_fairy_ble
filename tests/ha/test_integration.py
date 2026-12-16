@@ -4,6 +4,7 @@ https://github.com/tonylofgren/aurora-smart-home
 """
 
 import asyncio
+from collections.abc import Iterable
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -11,7 +12,11 @@ import pytest
 from bleak.backends.device import BLEDevice
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity import Entity
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components import hello_fairy_ble as integration
@@ -450,3 +455,151 @@ async def test_stored_profile_change_does_not_reload_the_entry(hass, entry):
         await integration._async_update_listener(hass, entry)
     reload.assert_not_awaited()
     coordinator.async_set_updated_data.assert_called_once_with("data")
+
+
+@pytest.mark.parametrize(
+    ("is_string", "expected"),
+    [
+        pytest.param(
+            True,
+            {"preset", "speed"},
+            id="string",
+        ),
+        pytest.param(
+            False,
+            {
+                "preset",
+                "speed",
+                "picture_primary",
+                "picture_variant",
+                "picture_speed",
+                "music_sensitivity",
+                "timer",
+                "flip",
+                "remote",
+                "music_auto_colour",
+                "operating_mode",
+                "effect",
+                "music_style",
+                "in_group",
+            },
+            id="curtain-or-unknown",
+        ),
+    ],
+)
+async def test_device_controls_follow_profile(
+    hass: HomeAssistant, entry: MockConfigEntry, is_string: bool, expected: set[str]
+) -> None:
+    from custom_components.hello_fairy_ble import binary_sensor, number, select, switch
+
+    coordinator = SimpleNamespace(device_address=ADDRESS, device_name="Test", hass=hass)
+    entry.runtime_data = integration.RuntimeData(coordinator, Mock(), is_string)
+    entities: list[Entity] = []
+
+    def add_entities(added: Iterable[Entity], update_before_add: bool = False) -> None:
+        entities.extend(added)
+
+    for platform in (binary_sensor, number, select, switch):
+        await platform.async_setup_entry(hass, entry, add_entities)
+
+    assert {entity.unique_id.removeprefix(f"{ADDRESS}_") for entity in entities} == expected
+
+
+async def test_string_removes_only_obsolete_registered_controls(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    registry = er.async_get(hass)
+    stale = [
+        registry.async_get_or_create(platform, DOMAIN, f"{ADDRESS}_{key}", config_entry=entry)
+        for platform, key in (
+            (Platform.BINARY_SENSOR, "in_group"),
+            (Platform.NUMBER, "picture_primary"),
+            (Platform.NUMBER, "timer"),
+            (Platform.NUMBER, "music_hue"),
+            (Platform.SELECT, "effect"),
+            (Platform.SWITCH, "flip"),
+            (Platform.SWITCH, "remote"),
+            (Platform.SWITCH, "music_auto_colour"),
+        )
+    ]
+    retained = registry.async_get_or_create(
+        Platform.NUMBER, DOMAIN, f"{ADDRESS}_speed", config_entry=entry
+    )
+    other_entry = MockConfigEntry(domain=DOMAIN, unique_id="other")
+    other_entry.add_to_hass(hass)
+    other = registry.async_get_or_create(
+        Platform.NUMBER, DOMAIN, f"{ADDRESS}_picture_variant", config_entry=other_entry
+    )
+
+    integration._remove_string_curtain_entities(hass, entry)
+
+    assert all(registry.async_get(entity.entity_id) is None for entity in stale)
+    assert registry.async_get(retained.entity_id) is not None
+    assert registry.async_get(other.entity_id) is not None
+
+
+@pytest.mark.parametrize(
+    ("was_string", "profile"),
+    [
+        pytest.param(False, "string", id="identified-string"),
+        pytest.param(True, "curtain", id="changed-to-curtain"),
+    ],
+)
+async def test_profile_kind_change_reloads_controls(
+    hass: HomeAssistant, entry: MockConfigEntry, was_string: bool, profile: str
+) -> None:
+    from custom_components.hello_fairy_ble.const import CONF_DEVICE_PROFILE
+
+    from .conftest import CAPABILITIES
+    from .test_string_patterns import M4_PROFILE
+
+    entry.runtime_data = integration.RuntimeData(SimpleNamespace(), Mock(), was_string)
+    hass.config_entries.async_update_entry(
+        entry,
+        data={
+            **entry.data,
+            CONF_DEVICE_PROFILE: M4_PROFILE if profile == "string" else CAPABILITIES,
+        },
+    )
+    with patch.object(hass.config_entries, "async_reload", AsyncMock()) as reload:
+        await integration._async_update_listener(hass, entry)
+    reload.assert_awaited_once_with(entry.entry_id)
+
+
+async def test_discovered_string_removes_existing_curtain_entities(
+    hass: HomeAssistant, ble_discovery: tuple[Mock, Mock]
+) -> None:
+    from .test_string_patterns import M4_PROFILE
+
+    ble_discovery[0].return_value = None
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=ADDRESS,
+        data={"address": ADDRESS, "name": "Test string"},
+    )
+    entry.add_to_hass(hass)
+    with (
+        patch.object(integration, "async_setup_studio", AsyncMock()),
+        patch.object(integration, "async_register_studio_panel", AsyncMock()),
+        patch.object(integration, "async_remove_studio_if_unused"),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        registry = er.async_get(hass)
+        assert registry.async_get_entity_id(Platform.NUMBER, DOMAIN, f"{ADDRESS}_timer")
+        assert registry.async_get_entity_id(Platform.SWITCH, DOMAIN, f"{ADDRESS}_remote")
+        assert registry.async_get_entity_id(Platform.BINARY_SENSOR, DOMAIN, f"{ADDRESS}_in_group")
+        entry.runtime_data.coordinator._async_device_info_read(M4_PROFILE)
+        await hass.async_block_till_done()
+
+        assert entry.runtime_data.is_string
+        assert registry.async_get_entity_id(Platform.NUMBER, DOMAIN, f"{ADDRESS}_timer") is None
+        assert registry.async_get_entity_id(Platform.SELECT, DOMAIN, f"{ADDRESS}_effect") is None
+        assert registry.async_get_entity_id(Platform.SWITCH, DOMAIN, f"{ADDRESS}_flip") is None
+        assert registry.async_get_entity_id(Platform.SWITCH, DOMAIN, f"{ADDRESS}_remote") is None
+        assert (
+            registry.async_get_entity_id(Platform.BINARY_SENSOR, DOMAIN, f"{ADDRESS}_in_group")
+            is None
+        )
+        assert registry.async_get_entity_id(Platform.NUMBER, DOMAIN, f"{ADDRESS}_speed")
+        assert await hass.config_entries.async_unload(entry.entry_id)
