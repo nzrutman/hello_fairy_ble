@@ -116,18 +116,18 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
         return "group-" + "-".join(sorted(members))
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Offer a curtain or a virtual group."""
+        """Offer a device or a virtual curtain group."""
         return self.async_show_menu(step_id="user", menu_options=["device", "group"])
 
     async def async_step_bluetooth(self, discovery_info: BluetoothServiceInfoBleak) -> FlowResult:
-        """Handle Bluetooth discovery of an individual curtain."""
+        """Handle Bluetooth discovery of an individual device."""
         await self.async_set_unique_id(discovery_info.address)
         self._abort_if_unique_id_configured()
         self._discovery_info = discovery_info
         return await self.async_step_bluetooth_confirm()
 
     async def async_step_device(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Pick a discovered curtain to configure."""
+        """Pick a discovered device to configure."""
         if user_input is not None:
             address = user_input[CONF_ADDRESS]
             self._discovery_info = self._discovered_devices[address]
@@ -156,7 +156,7 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_bluetooth_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Confirm discovery of an individual curtain."""
+        """Confirm discovery of an individual device."""
         assert self._discovery_info is not None
         discovery_info = self._discovery_info
         if user_input is not None:

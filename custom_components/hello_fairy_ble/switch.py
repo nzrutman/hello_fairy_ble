@@ -32,6 +32,8 @@ async def async_setup_entry(
     if config_entry.data.get("entry_type") == "group":
         async_add_entities([HelloFairyGroupMusicSwitch(hass, config_entry)], True)
         return
+    if config_entry.runtime_data.is_string:
+        return
     coordinator: HelloFairyCoordinator = config_entry.runtime_data.coordinator
     async_add_entities(
         [
