@@ -380,7 +380,7 @@ class HelloFairyOptionsFlow(OptionsFlow):
             {
                 vol.Optional(
                     "group_members", default=list(options.get("group_members", []))
-                ): vol.All(cv.ensure_list, [cv.string], vol.Length(max=8)),
+                ): vol.All(TextSelector(TextSelectorConfig(multiple=True)), vol.Length(max=8)),
                 vol.Required(CONF_IDLE_DISCONNECT_SECONDS, default=current_delay): vol.All(
                     vol.Coerce(int), vol.Range(min=0, max=MAX_IDLE_DISCONNECT_SECONDS)
                 ),
