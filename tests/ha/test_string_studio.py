@@ -331,6 +331,7 @@ async def test_one_studio_panel_with_hidden_strings_alias(hass):
     assert alias.sidebar_title is None
     for panel in (main, alias):
         assert panel.require_admin is True
+        assert panel.config_panel_domain is None
         assert panel.config["_panel_custom"]["name"] == studio.PANEL_COMPONENT
         assert panel.config["_panel_custom"]["module_url"].endswith(f"/panel.js?v={studio.VERSION}")
     assert alias.config["initial_kind"] == "string"

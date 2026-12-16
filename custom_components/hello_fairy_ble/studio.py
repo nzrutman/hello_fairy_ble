@@ -58,7 +58,6 @@ async def async_register_studio_panel(hass: HomeAssistant) -> None:
             module_url=f"{STATIC_PATH}/panel.js?v={VERSION}",
             embed_iframe=False,
             require_admin=True,
-            config_panel_domain=DOMAIN,
             config={"version": VERSION},
         )
     if not frontend.async_panel_exists(hass, STRINGS_ALIAS_PATH):
