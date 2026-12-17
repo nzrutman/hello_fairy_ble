@@ -26,7 +26,7 @@ stop_playlist:
 
 enter_draw_mode:
   name: Enter draw mode
-  description: Put one Hello Fairy 20x20 curtain into DIY drawing mode.
+  description: Put one Hello Fairy 20x20 or 30x30 curtain into DIY drawing mode.
   fields:
     address:
       name: Bluetooth address
@@ -38,7 +38,7 @@ enter_draw_mode:
 
 clear_matrix:
   name: Clear matrix
-  description: Clear all 400 pixels on one Hello Fairy curtain.
+  description: Clear all pixels (400 on 20x20, 900 on 30x30) on one Hello Fairy curtain.
   fields:
     address:
       name: Bluetooth address
@@ -49,7 +49,7 @@ clear_matrix:
 
 set_pixel:
   name: Set pixel
-  description: Set one pixel on the 20x20 DIY matrix.
+  description: Set one pixel on the curtain DIY matrix (20x20 or 30x30).
   fields:
     address:
       name: Bluetooth address
@@ -59,22 +59,22 @@ set_pixel:
         text:
     x:
       name: X
-      description: Horizontal coordinate, 0-19.
+      description: Horizontal coordinate, 0-19 on 20x20 or 0-29 on 30x30 curtains.
       required: true
       selector:
         number:
           min: 0
-          max: 19
+          max: 29
           step: 1
           mode: box
     y:
       name: Y
-      description: Vertical coordinate, 0-19.
+      description: Vertical coordinate, 0-19 on 20x20 or 0-29 on 30x30 curtains.
       required: true
       selector:
         number:
           min: 0
-          max: 19
+          max: 29
           step: 1
           mode: box
     rgb:
@@ -94,8 +94,8 @@ set_pixel:
           mode: box
 
 set_frame:
-  name: Set 20x20 frame
-  description: Upload a complete 20x20 row-major DIY frame to one curtain.
+  name: Set curtain frame
+  description: Upload a complete row-major DIY frame (20x20 or 30x30) to one curtain.
   fields:
     address:
       name: Bluetooth address
@@ -105,14 +105,14 @@ set_frame:
     pixels:
       name: Pixels
       description: >-
-        Exactly 400 row-major colors. Each item may be a raw 0-180, 254 or 255 DIY byte,
-        #RRGGBB, [r,g,b], or a basic color name.
+        Row-major colors matching the curtain size (400 for 20x20, 900 for 30x30). Each item
+        may be a raw 0-180, 254 or 255 DIY byte, #RRGGBB, [r,g,b], or a basic color name.
       required: true
 
 set_virtual_frame:
   name: Set virtual multi-curtain frame
   description: >-
-    Treat multiple 20x20 curtains as one 40/60/80... x20 canvas and upload
+    Treat multiple same-size curtains (20x20 or 30x30) as one wide virtual canvas and upload
     the correct slice to each curtain in order, stopping at the first failure.
   fields:
     addresses:
@@ -127,8 +127,8 @@ set_virtual_frame:
     pixels:
       name: Pixels
       description: >-
-        Row-major colors for the full virtual canvas. Four curtains require
-        1600 values for an 80x20 image.
+        Row-major colors for the full virtual canvas (for example 1600 values for four 20x20
+        curtains, or 1800 values for two 30x30 curtains).
       required: true
 
 test_pattern:
@@ -154,7 +154,7 @@ set_two_picture_animation:
         text:
     frames:
       name: Animation pictures
-      description: Lists of 400 row-major colors, one per picture.
+      description: Lists of row-major colors (400 for 20x20, 900 for 30x30), one per picture.
       required: true
     experimental:
       name: Enable experimental playback
@@ -315,7 +315,7 @@ playlist_resume:
 
 native_control:
   name: Native curtain control
-  description: Inspect or control researched 25025 (4.6.0 / 4.7.2 / 4.8.0) 20x20 curtains. BSL78A (4.4.1 / 4.5.1) supports inspection and built-in microphone music only. Commands stop Studio background playback, run once, and require device readback. See STUDIO_GUIDE.md.
+  description: Inspect or control researched 25025 (4.6.0 / 4.7.2 / 4.8.0) 20x20 curtains. BSL78A (4.4.1 / 4.5.1) and BSL96 (4.8.0) support inspection and built-in microphone music only. Commands stop Studio background playback, run once, and require device readback. See STUDIO_GUIDE.md.
   fields:
     address:
       name: One configured curtain address

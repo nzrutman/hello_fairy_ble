@@ -244,6 +244,47 @@ async function check(name, fn) {
       ]);
     },
   );
+  await check(
+    "30x30 transforms and hidden edges match Python conventions",
+    async () => {
+      const result = await page.evaluate(async () => {
+        const { transformCurtain, visibleArea } = await import(
+          "/orientation.js"
+        );
+        const f = Array(900).fill(254);
+        f[0] = 0;
+        const corners = [0, 90, 180, 270].map((rotation) =>
+          transformCurtain(f, { rotation }).indexOf(0),
+        );
+        const lit = Array(900).fill(0);
+        const masked = transformCurtain(lit, {
+          flip_h: true,
+          hide_left: 2,
+          hide_bottom: 6,
+        });
+        const area = visibleArea(
+          [
+            { hide_left: 2, hide_top: 1 },
+            { hide_right: 3, hide_bottom: 6 },
+          ],
+          30,
+          30,
+        );
+        return {
+          corners,
+          litCount: masked.filter((v) => v === 0).length,
+          firstOff: masked[28],
+          row24Off: masked[24 * 30],
+          area,
+        };
+      });
+      assert.deepEqual(result.corners, [0, 29, 899, 870]);
+      assert.equal(result.litCount, 28 * 24);
+      assert.equal(result.firstOff, 254);
+      assert.equal(result.row24Off, 254);
+      assert.deepEqual(result.area, { x: 2, y: 1, width: 55, height: 23 });
+    },
+  );
   assert.deepEqual(errors, []);
   fs.writeFileSync(
     path.join(artifacts, "orientation-results.json"),

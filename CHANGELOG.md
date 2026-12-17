@@ -2,9 +2,10 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
-## 2.x.x
+## 2.5.0
 
-- Improve recovery of BLE connections: disconnected clients no longer leave cleanup permanently blocked.
+- Add `30x30` (900-LED) DIY type 3 curtain support, verified on `BSL96` firmware `4.8.0` over an ESPHome Bluetooth proxy. Generalize full-frame static uploads (12 `DA` packets), two-picture animations, virtual multi-curtain frames, per-curtain orientation and hidden edges, clock and message rendering, saved designs, and the Studio canvas editor across `20x20` and `30x30` curtains, and enable Studio capability inspection and built-in microphone music on `BSL96` `4.8.0` (#42 by @diegoosorno).
+- Improve recovery of BLE connections: disconnected clients no longer leave cleanup permanently blocked, failed or stalled writes (10s bound) and missing ACKs retire the connection without replaying partial commands, and setup timeouts allow room for proxy GATT discovery (#43 by @nzrutman).
 
 ## 2.4.0
 

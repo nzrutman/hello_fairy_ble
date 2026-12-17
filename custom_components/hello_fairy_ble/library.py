@@ -29,13 +29,28 @@ from .coordinator import async_set_two_picture_animations_in_step
 from .diy_controls import build_playback_commands
 from .group_state import loaded_device_entries
 from .orientation import HIDE_KEYS, transform_frame, validate_orientation, visible_area
-from .pixel_protocol import split_virtual_frame, validate_color_byte
+from .pixel_protocol import (
+    MATRIX_HEIGHT,
+    MATRIX_WIDTH,
+    SUPPORTED_CURTAIN_DIMENSIONS,
+    split_virtual_frame,
+    validate_color_byte,
+)
 from .rendering import render_clock, render_pages
 
 _LOGGER = logging.getLogger(__name__)
 MAX_DESIGNS = 50
 MAX_STEPS = 50
 MIN_SECONDS = 10
+_MAX_TILE_WIDTH = max(w for w, _ in SUPPORTED_CURTAIN_DIMENSIONS)
+_MAX_TILE_HEIGHT = max(h for _, h in SUPPORTED_CURTAIN_DIMENSIONS)
+
+
+def _coordinator_dimensions(coordinator) -> tuple[int, int]:
+    dims = getattr(coordinator, "curtain_dimensions", None)
+    if isinstance(dims, tuple) and dims in SUPPORTED_CURTAIN_DIMENSIONS:
+        return dims
+    return (MATRIX_WIDTH, MATRIX_HEIGHT)
 
 
 def validate_design(value: dict) -> dict:
@@ -43,23 +58,27 @@ def validate_design(value: dict) -> dict:
     if not isinstance(value, dict):
         raise ValueError("Design must be an object")
     width = value.get("width")
+    height = value.get("height")
     kind = value.get("kind")
     if (
         value.get("format") != "hello-fairy-pattern"
         or value.get("version") != 2
         or type(width) is not int
-        or width not in range(20, 161, 20)
-        or value.get("height") != 20
+        or type(height) is not int
+        or (height, height) not in SUPPORTED_CURTAIN_DIMENSIONS
+        or width not in range(height, height * 8 + 1, height)
         or kind not in ("picture", "animation")
     ):
-        raise ValueError("Choose a version-2 design for one to eight 20×20 curtains")
+        raise ValueError("Choose a version-2 design for one to eight 20×20 or 30×30 curtains")
     frames = value.get("frames")
     min_frames = 2 if kind == "animation" else 1
-    max_frames = MAX_ANIMATION_FRAMES if kind == "animation" and width == 20 else min_frames
+    max_frames = (
+        MAX_ANIMATION_FRAMES if kind == "animation" and width == 20 and height == 20 else min_frames
+    )
     if not isinstance(frames, list) or not min_frames <= len(frames) <= max_frames:
         raise ValueError("Design must contain its complete picture(s)")
     for frame in frames:
-        if not isinstance(frame, list) or len(frame) != width * 20:
+        if not isinstance(frame, list) or len(frame) != width * height:
             raise ValueError("Design has the wrong number of pixels")
         for color in frame:
             validate_color_byte(color)
@@ -73,7 +92,7 @@ def validate_design(value: dict) -> dict:
         "format": "hello-fairy-pattern",
         "version": 2,
         "width": width,
-        "height": 20,
+        "height": height,
         "kind": kind,
         "frames": copy.deepcopy(frames),
         "settings": {k: settings[k] for k in ("movement", "speed", "brightness")},
@@ -182,7 +201,8 @@ class StudioLibrary:
             ):
                 raise ValueError("Favorite refers to an unknown or duplicate design")
             addresses = cls._addresses(f.get("addresses"))
-            if ids[f["design_id"]]["design"]["width"] != 20 * len(addresses):
+            fav_design = ids[f["design_id"]]["design"]
+            if fav_design["width"] != fav_design["height"] * len(addresses):
                 raise ValueError("Favorite width does not match its curtain count")
             seen.add(f["design_id"])
             normalized_favorites.append({"design_id": f["design_id"], "addresses": addresses})
@@ -193,7 +213,9 @@ class StudioLibrary:
             normalized = cls._addresses([address])[0]
             if normalized in orientations:
                 raise ValueError("Duplicate curtain orientation")
-            orientations[normalized] = validate_orientation(value)
+            orientations[normalized] = validate_orientation(
+                value, width=_MAX_TILE_WIDTH, height=_MAX_TILE_HEIGHT
+            )
         identifiers(data["layouts"], "layout", 20)
         layouts = [
             {
@@ -475,7 +497,11 @@ class StudioLibrary:
                 if existing is None and len(data["designs"]) >= MAX_DESIGNS:
                     raise ValueError(f"The library can hold at most {MAX_DESIGNS} designs")
                 if existing is not None and any(
-                    f["design_id"] == design_id and len(f["addresses"]) * 20 != design["width"]
+                    f["design_id"] == design_id
+                    and (
+                        len(f["addresses"]) * design["height"] != design["width"]
+                        or existing["design"]["height"] != design["height"]
+                    )
                     for f in data["favorites"]
                 ):
                     raise ValueError("Remove this favorite before changing its curtain count")
@@ -552,12 +578,15 @@ class StudioLibrary:
                 await self._persist(data)
             elif action == "save_orientation":
                 address = payload.get("address")
-                self._coordinators([address])
+                coord = self._coordinators([address])[0]
+                tile_w, tile_h = _coordinator_dimensions(coord)
                 data["orientations"][address.strip().upper()] = validate_orientation(
                     {
                         k: payload.get(k, False if k in ("flip_h", "flip_v") else 0)
                         for k in ("rotation", "flip_h", "flip_v", *HIDE_KEYS)
-                    }
+                    },
+                    width=tile_w,
+                    height=tile_h,
                 )
                 await self._persist(data)
             elif action == "start":
@@ -590,10 +619,21 @@ class StudioLibrary:
             raise ValueError("Design no longer exists")
         return copy.deepcopy(record)
 
+    @staticmethod
+    def _layout_dimensions(coordinators) -> tuple[int, int]:
+        dims = {_coordinator_dimensions(c) for c in coordinators}
+        if len(dims) != 1:
+            raise ValueError("Selected curtains must all have the same LED dimensions")
+        return next(iter(dims))
+
     def _validate_targets(self, records, addresses):
         coordinators = self._coordinators(addresses)
-        if any(s["design"]["width"] != len(coordinators) * 20 for s in records):
-            raise ValueError("Every design must match the selected curtain count")
+        tile_w, tile_h = self._layout_dimensions(coordinators)
+        if any(
+            s["design"]["width"] != len(coordinators) * tile_w or s["design"]["height"] != tile_h
+            for s in records
+        ):
+            raise ValueError("Every design must match the selected curtain count and dimensions")
         return coordinators
 
     def _start(self, addresses, playlist_id=None):
@@ -647,12 +687,21 @@ class StudioLibrary:
             total_curtains=len(coordinators),
             hold_remaining_seconds=0,
         )
-        frames = [split_virtual_frame(f, len(coordinators)) for f in design["frames"]]
+        tile_w, tile_h = self._layout_dimensions(coordinators)
+        frames = [
+            split_virtual_frame(f, len(coordinators), tile_width=tile_w, tile_height=tile_h)
+            for f in design["frames"]
+        ]
         settings = design["settings"]
         playback = (design["kind"], settings["movement"], settings["speed"], settings["brightness"])
         outgoings = [
             [
-                transform_frame(f[i], self.data["orientations"].get(c.device_address.upper()))
+                transform_frame(
+                    f[i],
+                    self.data["orientations"].get(c.device_address.upper()),
+                    width=tile_w,
+                    height=tile_h,
+                )
                 for f in frames
             ]
             for i, c in enumerate(coordinators)
@@ -733,9 +782,12 @@ class StudioLibrary:
             coordinators = self._validate_targets([record], addresses)
             return self._recall(record, coordinators)
         coordinators = self._coordinators(addresses)
-        width = len(coordinators) * 20
+        tile_w, tile_h = self._layout_dimensions(coordinators)
+        width = len(coordinators) * tile_w
         area = visible_area(
-            [self.data["orientations"].get(c.device_address.upper()) for c in coordinators]
+            [self.data["orientations"].get(c.device_address.upper()) for c in coordinators],
+            tile_width=tile_w,
+            tile_height=tile_h,
         )
         color = payload.get("color_byte", 0)
         background = payload.get("background_byte", 254)
@@ -747,6 +799,7 @@ class StudioLibrary:
                 background,
                 payload.get("icon", "none"),
                 area,
+                height=tile_h,
             )
             seconds = payload.get("duration", 10)
             if type(seconds) is not int or not 10 <= seconds <= 86400:
@@ -758,21 +811,24 @@ class StudioLibrary:
             )
             if restore:
                 self._validate_targets([restore], addresses)
-            return self._message(pages, coordinators, seconds, restore)
+            return self._message(pages, coordinators, seconds, restore, tile_w, tile_h)
         interval = payload.get("interval", 60)
         if type(interval) is not int or not 60 <= interval <= 86400:
             raise ValueError("Clock interval must be 60–86400 seconds")
         clock_format = payload.get("format", "24h")
-        render_clock(dt_util.now(), width, clock_format, color, background, area)
-        return self._clock(coordinators, width, clock_format, color, background, interval, area)
+        render_clock(dt_util.now(), width, clock_format, color, background, area, height=tile_h)
+        return self._clock(
+            coordinators, width, tile_h, clock_format, color, background, interval, area
+        )
 
     @staticmethod
-    def _picture(frame, width, name):
+    def _picture(frame, width, name, height=MATRIX_HEIGHT):
         return {
             "name": name,
             "design": {
                 "kind": "picture",
                 "width": width,
+                "height": height,
                 "frames": [frame],
                 "settings": {"movement": "still", "speed": 30, "brightness": 100},
             },
@@ -786,7 +842,15 @@ class StudioLibrary:
         }
         await self._upload(record, coordinators)
 
-    async def _message(self, pages, coordinators, seconds, restore):
+    async def _message(
+        self,
+        pages,
+        coordinators,
+        seconds,
+        restore,
+        tile_w=MATRIX_WIDTH,
+        tile_h=MATRIX_HEIGHT,
+    ):
         for index, page in enumerate(pages):
             if self._stop.is_set():
                 return
@@ -795,7 +859,9 @@ class StudioLibrary:
                 "mode": "message",
                 "message": f"Uploading message page {index + 1}/{len(pages)}",
             }
-            await self._upload(self._picture(page, len(coordinators) * 20, "Message"), coordinators)
+            await self._upload(
+                self._picture(page, len(coordinators) * tile_w, "Message", tile_h), coordinators
+            )
             if self._stop.is_set():
                 return
             self.status = {
@@ -807,7 +873,9 @@ class StudioLibrary:
         if restore and not self._stop.is_set():
             await self._upload(restore, coordinators)
 
-    async def _clock(self, coordinators, width, clock_format, color, background, interval, area):
+    async def _clock(
+        self, coordinators, width, height, clock_format, color, background, interval, area
+    ):
         while not self._stop.is_set():
             self.status = {
                 "state": "uploading",
@@ -815,8 +883,10 @@ class StudioLibrary:
                 "kind": "clock",
                 "message": "Updating clock",
             }
-            frame = render_clock(dt_util.now(), width, clock_format, color, background, area)
-            await self._upload(self._picture(frame, width, "Clock"), coordinators)
+            frame = render_clock(
+                dt_util.now(), width, clock_format, color, background, area, height=height
+            )
+            await self._upload(self._picture(frame, width, "Clock", height), coordinators)
             if self._stop.is_set():
                 return
             self.status = {

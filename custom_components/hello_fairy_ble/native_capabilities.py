@@ -63,6 +63,7 @@ RESEARCHED_PROFILES = frozenset(
     }
 )
 BSL78A_441_PROFILE = ("BSL78A", "4.4.1", 400, 20, 20, 3)
+BSL96_480_PROFILE = ("BSL96", "4.8.0", 900, 30, 30, 3)
 
 
 def _profile_key(info: dict | None) -> tuple | None:
@@ -78,6 +79,11 @@ def is_bsl78a_music_profile(info: dict | None) -> bool:
     return _profile_key(info) == BSL78A_441_PROFILE or is_bsl78a(info)
 
 
+def is_bsl96_music_profile(info: dict | None) -> bool:
+    """Match the physically verified BSL96 / 4.8.0 30x30 profile for mic music."""
+    return _profile_key(info) == BSL96_480_PROFILE
+
+
 def is_researched_profile(info: dict | None) -> bool:
     """New native controls remain restricted to verified model/firmware profiles."""
     return _profile_key(info) in RESEARCHED_PROFILES
@@ -86,12 +92,12 @@ def is_researched_profile(info: dict | None) -> bool:
 def is_music_supported(info: dict | None, extensions: dict | None) -> bool:
     """Return True when built-in device microphone music mode is supported.
 
-    The BSL78A profiles support the built-in mic with no tag 08, as shown
-    by the 4.4.1 hardware test and the 4.5.1 app captures.
+    The BSL78A profiles and the verified BSL96 (4.8.0) 30x30 curtain support
+    the built-in mic without advertising extension tag 08.
     """
     if extensions is None:
         return False
     music_mode = extensions.get("music_mode")
-    if is_bsl78a_music_profile(info):
+    if is_bsl78a_music_profile(info) or is_bsl96_music_profile(info):
         return music_mode in (None, 1, 3)
     return is_researched_profile(info) and music_mode == 3
