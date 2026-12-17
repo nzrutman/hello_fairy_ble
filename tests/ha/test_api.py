@@ -231,6 +231,203 @@ async def test_three_setup_failures_stop_without_writes(api, client):
     client.write_gatt_char.assert_not_awaited()
 
 
+@pytest.mark.parametrize("error", [BleakError("disconnect failed"), TimeoutError()])
+async def test_disconnect_error_after_link_closed_does_not_block_recovery(
+    api: HelloFairyAPI, client: SimpleNamespace, error: Exception
+) -> None:
+    async def disconnect() -> None:
+        client.is_connected = False
+        raise error
+
+    client.disconnect.side_effect = disconnect
+    await api.disconnect()
+
+    assert api._cleanup_pending is None
+    assert api._client is None
+    assert api._info_client is None
+
+
+async def test_pending_cleanup_recovers_when_old_link_later_disconnects(
+    api: HelloFairyAPI, client: SimpleNamespace
+) -> None:
+    client.disconnect.side_effect = BleakError("disconnect failed")
+    with pytest.raises(BleakError):
+        await api.disconnect()
+    assert api._cleanup_pending is client
+
+    client.is_connected = False
+    clients, establish = _make_reconnectable_harness(api)
+    with patch("bleak_retry_connector.establish_connection", AsyncMock(side_effect=establish)):
+        await api.set_power(True)
+
+    client.disconnect.assert_awaited_once()
+    client.write_gatt_char.assert_not_awaited()
+    assert api._cleanup_pending is None
+    assert api._client is clients[0]
+
+
+async def test_pending_live_cleanup_still_blocks_replacement(
+    api: HelloFairyAPI, client: SimpleNamespace
+) -> None:
+    client.disconnect.side_effect = BleakError("disconnect failed")
+    with pytest.raises(BleakError):
+        await api.disconnect()
+
+    with patch("bleak_retry_connector.establish_connection", AsyncMock()) as establish:
+        with pytest.raises(ConnectionError, match="could not be released"):
+            await api.set_power(True)
+
+    establish.assert_not_awaited()
+    client.write_gatt_char.assert_not_awaited()
+    assert api._cleanup_pending is client
+
+
+async def test_disconnect_callback_releases_pending_slot_and_ignores_old_client(
+    api: HelloFairyAPI,
+) -> None:
+    pool = HelloFairyConnectionPool(max_connections=1)
+    api._connection_pool = pool
+    pool.register(api)
+    requester = HelloFairyAPI(BLEDevice("AA:BB:CC:DD:EE:02", "Other light", {}), lambda: None)
+    clients, establish = _make_reconnectable_harness(api)
+    with patch(
+        "bleak_retry_connector.establish_connection", AsyncMock(side_effect=establish)
+    ) as connect:
+        await api.set_power(True)
+        old = clients[0]
+        disconnected = connect.await_args.kwargs["disconnected_callback"]
+        old.disconnect.side_effect = BleakError("disconnect failed")
+        with pytest.raises(BleakError):
+            await api.disconnect()
+        assert pool._active_peers(requester) == [api]
+        pool._changed.clear()
+
+        old.is_connected = False
+        disconnected(old)
+        assert api._cleanup_pending is None
+        assert pool._active_peers(requester) == []
+        assert pool._changed.is_set()
+
+        await api.set_power(False)
+        disconnected(old)
+
+    assert api._client is clients[1]
+    assert api._info_client is clients[1]
+    assert api.has_active_connection
+
+
+async def test_disconnect_during_notification_setup_retries_before_commands(
+    api: HelloFairyAPI, client: SimpleNamespace
+) -> None:
+    api._client = None
+    clients, establish = _make_reconnectable_harness(api)
+    fresh = await establish(None, None, None)
+
+    async def dropped_subscription(*args: object) -> None:
+        client.is_connected = False
+        connect.await_args.kwargs["disconnected_callback"](client)
+
+    client.start_notify.side_effect = dropped_subscription
+    with (
+        patch(
+            "bleak_retry_connector.establish_connection", AsyncMock(side_effect=[client, fresh])
+        ) as connect,
+        patch("custom_components.hello_fairy_ble.api.asyncio.sleep", AsyncMock()),
+    ):
+        await api.set_power(True)
+
+    assert connect.await_count == 2
+    client.write_gatt_char.assert_not_awaited()
+    assert api._client is clients[0]
+
+
+@pytest.mark.parametrize(
+    "error", [BleakError("write failed"), TimeoutError(), asyncio.CancelledError()]
+)
+async def test_failed_write_retires_link_without_replay(
+    api: HelloFairyAPI, client: SimpleNamespace, error: BaseException
+) -> None:
+    client.write_gatt_char.side_effect = error
+    clients, establish = _make_reconnectable_harness(api)
+    with patch(
+        "bleak_retry_connector.establish_connection", AsyncMock(side_effect=establish)
+    ) as connect:
+        with pytest.raises(type(error)):
+            await api.set_power(True)
+        connect.assert_not_awaited()
+        client.write_gatt_char.assert_awaited_once()
+        client.disconnect.assert_awaited_once()
+        assert api._client is None
+        assert api._info_client is None
+
+        await api.set_power(True)
+
+    assert api._client is clients[0]
+    assert [call.args[1][1] for call in clients[0].write_gatt_char.await_args_list] == [0, 2]
+
+
+async def test_write_error_is_preserved_when_cleanup_also_fails(
+    api: HelloFairyAPI, client: SimpleNamespace
+) -> None:
+    client.write_gatt_char.side_effect = BleakError("original write error")
+    client.disconnect.side_effect = TimeoutError("cleanup timeout")
+
+    with patch("bleak_retry_connector.establish_connection", AsyncMock()) as establish:
+        with pytest.raises(BleakError, match="original write error"):
+            await api.set_power(True)
+
+    establish.assert_not_awaited()
+    assert api._client is None
+    assert api._cleanup_pending is client
+
+
+async def test_stalled_write_is_bounded_and_retires_link(
+    api: HelloFairyAPI, client: SimpleNamespace
+) -> None:
+    async def stalled_write(uuid: str, packet: bytes, response: bool) -> None:
+        await asyncio.Event().wait()
+
+    client.write_gatt_char.side_effect = stalled_write
+    real_timeout = asyncio.timeout
+    with (
+        patch(
+            "custom_components.hello_fairy_ble.api.asyncio.timeout",
+            side_effect=lambda delay: real_timeout(0.01),
+        ),
+        patch("bleak_retry_connector.establish_connection", AsyncMock()) as establish,
+    ):
+        with pytest.raises(TimeoutError):
+            async with real_timeout(0.2):
+                await api.set_power(True)
+
+    client.disconnect.assert_awaited_once()
+    client.write_gatt_char.assert_awaited_once()
+    establish.assert_not_awaited()
+    assert api._client is None
+
+
+async def test_ack_timeout_retires_link_without_replay(
+    api: HelloFairyAPI, client: SimpleNamespace
+) -> None:
+    client.write_gatt_char.side_effect = None
+    real_wait_for = asyncio.wait_for
+    with (
+        patch(
+            "custom_components.hello_fairy_ble.api.asyncio.wait_for",
+            new=lambda coro, timeout: real_wait_for(coro, timeout=0.01),
+        ),
+        patch("bleak_retry_connector.establish_connection", AsyncMock()) as establish,
+    ):
+        with pytest.raises(TimeoutError, match="No ACK"):
+            await api.set_power(True)
+
+    client.disconnect.assert_awaited_once()
+    client.write_gatt_char.assert_awaited_once()
+    establish.assert_not_awaited()
+    assert api._expected_ack_cmd is None
+    assert api._client is None
+
+
 @pytest.mark.parametrize("color", [True, 1.5, "2", -1, 181, 253, 256])
 def test_invalid_raw_colors_rejected(color):
     with pytest.raises(ValueError):
@@ -637,6 +834,32 @@ async def test_connect_timeout_formats_non_empty_error(api):
     ):
         with pytest.raises(ConnectionError, match="3 attempts.*TimeoutError"):
             await api._connect()
+
+
+@pytest.mark.parametrize("use_cache,connect_delay", [(True, 0.20), (False, 0.35)])
+async def test_setup_budget_allows_connection_before_notification_subscription(
+    api: HelloFairyAPI, client: SimpleNamespace, use_cache: bool, connect_delay: float
+) -> None:
+    api._client = None
+    real_timeout = asyncio.timeout
+    real_sleep = asyncio.sleep
+
+    async def establish(*args: object, **kwargs: object) -> SimpleNamespace:
+        await real_sleep(connect_delay)
+        return client
+
+    with (
+        patch(
+            "custom_components.hello_fairy_ble.api.asyncio.timeout",
+            new=lambda delay: real_timeout(delay / 100),
+        ),
+        patch("bleak_retry_connector.establish_connection", AsyncMock(side_effect=establish)),
+        patch("custom_components.hello_fairy_ble.api.asyncio.sleep", AsyncMock()),
+    ):
+        await api._connect(use_services_cache=use_cache)
+
+    assert api._client is client
+    client.start_notify.assert_awaited_once()
 
 
 async def test_connect_refreshes_ble_device_via_callback():

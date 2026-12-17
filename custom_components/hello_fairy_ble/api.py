@@ -110,8 +110,9 @@ PIXEL_WRITE_DELAY = 0.30  # Capture: successive DA writes 298..309 ms apart.
 DRAW_MODE_SETTLE_DELAY = 0.25  # Capture: D0(00) to first DA = 250.990 ms.
 CACHE_REFRESH_SETTLE_DELAY = 1.5  # Allow peripheral/proxy to resume advertising after disconnect.
 SLOT_EVICTION_SETTLE_DELAY = 0.4  # Allow ESPHome proxy to finish teardown before next link.
-CACHED_CONNECT_TIMEOUT = 15.0
-UNCACHED_CONNECT_TIMEOUT = 25.0  # Uncached GATT discovery over ESPHome proxies needs extra margin.
+CACHED_CONNECT_TIMEOUT = 30.0  # Allow the connector's 20s connection timeout plus setup.
+UNCACHED_CONNECT_TIMEOUT = 45.0  # Uncached GATT discovery over ESPHome proxies needs extra margin.
+GATT_WRITE_TIMEOUT = 10.0
 REQUIRED_DA_BYTES = 242  # AA DA EE 01 + 79 indexed triplets + checksum
 REQUIRED_ATT_MTU = REQUIRED_DA_BYTES + 3
 # Captured BSL78A static transfer uses 95-byte DA packets, not the legacy 242-byte path.
@@ -476,23 +477,45 @@ class HelloFairyAPI(NativeControls):
         if self._client is None or not self._client.is_connected:
             await self._connect()
 
-    async def _disconnect_transport_locked(self) -> None:
-        """Invalidate verification and release the owned client, even after setup failure."""
+    def _reset_connection_state(self) -> None:
+        """Invalidate state tied to one transport without unpinning an active upload."""
         self._cancel_idle_disconnect_timer()
-        client = self._client if self._client is not None else self._cleanup_pending
         self._client = None
         self._verified_diy_client = None
         self._verified_diy_source = None
         self._info_client = None
         self._reset_native_session()
         self._in_draw_mode = False
+
+    def _disconnected(self, client: BleakClient) -> None:
+        """Release only the disconnected client's state and wake slot waiters."""
+        if self._client is client:
+            self._reset_connection_state()
+        if self._cleanup_pending is client:
+            self._cleanup_pending = None
+        if self._connection_pool is not None:
+            self._connection_pool.notify_changed()
+
+    async def _disconnect_transport_locked(self) -> None:
+        """Invalidate verification and release the owned client, even after setup failure."""
+        client = self._client if self._client is not None else self._cleanup_pending
+        self._reset_connection_state()
         try:
             if client is None:
                 return
             self._cleanup_pending = client
-            # Keep the pending reference if disconnect fails, times out or is cancelled.
-            async with asyncio.timeout(10):
-                await client.disconnect()
+            if client.is_connected:
+                try:
+                    async with asyncio.timeout(10):
+                        await client.disconnect()
+                except BleakError, TimeoutError:
+                    if client.is_connected:
+                        raise
+                    _LOGGER.debug(
+                        "BLE cleanup raised for %s but the link is disconnected",
+                        self.address,
+                        exc_info=True,
+                    )
             self._cleanup_pending = None
         finally:
             if self._connection_pool is not None:
@@ -587,6 +610,7 @@ class HelloFairyAPI(NativeControls):
             connect_kwargs: dict[str, Any] = {
                 "use_services_cache": use_services_cache,
                 "max_attempts": 1,
+                "disconnected_callback": self._disconnected,
             }
             if self._ble_device_callback is not None:
                 connect_kwargs["ble_device_callback"] = self._ble_device_callback
@@ -607,6 +631,8 @@ class HelloFairyAPI(NativeControls):
                     await self._handle_notification(sender, data)
 
             await subscribed_client.start_notify(NOTIFY_CHARACTERISTIC_UUID, notification)
+            if self._client is not subscribed_client or not subscribed_client.is_connected:
+                raise BleakError("Disconnected during notification subscription")
             self._touch_used()
             if not self._command_lock.locked():
                 self._schedule_idle_disconnect()
@@ -673,7 +699,10 @@ class HelloFairyAPI(NativeControls):
 
         try:
             _LOGGER.debug("Sending packet: %s", packet.hex(" "))
-            await self._client.write_gatt_char(COMMAND_CHARACTERISTIC_UUID, packet, response=False)
+            async with asyncio.timeout(GATT_WRITE_TIMEOUT):
+                await self._client.write_gatt_char(
+                    COMMAND_CHARACTERISTIC_UUID, packet, response=False
+                )
             if expect_ack:
                 # Wait for ACK response
                 try:
@@ -682,6 +711,16 @@ class HelloFairyAPI(NativeControls):
                     raise TimeoutError(
                         f"No ACK received for command 0x{packet[1]:02x} after 5 seconds"
                     ) from err
+        except BleakError, TimeoutError, asyncio.CancelledError:
+            try:
+                await self._disconnect_transport_locked()
+            except BleakError, TimeoutError:
+                _LOGGER.warning(
+                    "Failed command cleanup remains pending for %s",
+                    self.address,
+                    exc_info=True,
+                )
+            raise
         finally:
             if expect_ack:
                 self._expected_ack_cmd = None

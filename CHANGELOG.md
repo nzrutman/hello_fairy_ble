@@ -2,6 +2,10 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
+## 2.x.x
+
+- Improve recovery of BLE connections: disconnected clients no longer leave cleanup permanently blocked.
+
 ## 2.4.0
 
 - Support native animations with up to eight pictures on a single `25025` curtain running firmware `4.7.2` or `4.8.0`. Studio, saved designs, playlists, and the existing animation action use the verified picture-count sequence. Thanks to @bowow92 for the Bluetooth capture, tested patch, and hardware verification in #37, and @jiriks74 for confirming `4.8.0` in #40.
