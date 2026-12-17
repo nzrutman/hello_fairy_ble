@@ -10,7 +10,10 @@ from collections.abc import Sequence
 
 from .curtain_protocol import profile_key
 from .pixel_protocol import (
+    MATRIX_HEIGHT,
+    MATRIX_WIDTH,
     build_packet,
+    expected_da_packet_lengths,
     iter_pixel_update_packets,
     row_major_frame_to_updates,
 )
@@ -31,6 +34,9 @@ def animation_frame_limit(info: dict | None) -> int:
 
 def build_animation_sequence(
     frames: Sequence[Sequence[int]],
+    *,
+    width: int = MATRIX_WIDTH,
+    height: int = MATRIX_HEIGHT,
 ) -> list[tuple[str, bytes, float]]:
     """Keep captured command/slot order with conservative upload pacing.
 
@@ -40,14 +46,18 @@ def build_animation_sequence(
     count = len(frames)
     if not 2 <= count <= MAX_ANIMATION_FRAMES:
         raise ValueError("Animations require two to eight complete pictures")
+    pixel_count = width * height
     checked = []
     for frame in frames:
-        if len(frame) != 400 or any(
+        if len(frame) != pixel_count or any(
             type(p) is not int or not (0 <= p <= 180 or p in (254, 255)) for p in frame
         ):
-            raise ValueError("each picture needs exactly 400 supported integer colors")
+            raise ValueError(
+                f"each picture needs exactly {pixel_count} supported integer colors"
+            )
         checked.append(list(frame))
 
+    expected_lengths = expected_da_packet_lengths(pixel_count)
     sequence = []
     if count > 2:
         sequence.append(("D0 picture count", build_packet(0xD0, [5, 100, 100, count]), 0.30))
@@ -58,15 +68,19 @@ def build_animation_sequence(
             sequence.append(
                 ("captured D0 upload settings", bytes.fromhex("aad004056464004b"), 0.25)
             )
-        updates = sorted(row_major_frame_to_updates(frame), key=lambda p: p[0] * 20 + p[1])
+        updates = sorted(
+            row_major_frame_to_updates(frame, width=width, height=height),
+            key=lambda p: p[0] * height + p[1],
+        )
         packets = [
             build_packet(0xDA, [slot, *packet[4:-1]])
-            for packet in iter_pixel_update_packets(updates)
+            for packet in iter_pixel_update_packets(updates, width=width, height=height)
         ]
-        if [len(p) for p in packets] != [242] * 5 + [20]:
+        if [len(p) for p in packets] != expected_lengths:
             raise RuntimeError("animation framing invariant failed")
         sequence.extend(
-            (f"slot {slot} DA {number}/6", packet, 0.30) for number, packet in enumerate(packets, 1)
+            (f"slot {slot} DA {number}/{len(packets)}", packet, 0.30)
+            for number, packet in enumerate(packets, 1)
         )
         sequence.append((f"slot {slot} end", build_packet(0xD7, [slot, 2]), 0.025))
     sequence.extend(

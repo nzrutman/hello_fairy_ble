@@ -12,7 +12,12 @@ from homeassistant.util import dt as dt_util
 
 from .const import COMMAND_CHARACTERISTIC_UUID, EFFECT_PRESETS
 from .curtain_protocol import frame, is_bsl78a
-from .native_capabilities import is_bsl78a_music_profile, is_music_supported, is_researched_profile
+from .native_capabilities import (
+    is_bsl78a_music_profile,
+    is_bsl96_music_profile,
+    is_music_supported,
+    is_researched_profile,
+)
 from .native_effects import (
     build_music_command,
     build_scene_speed_command,
@@ -139,11 +144,15 @@ class NativeControls:
         await self._read_device_info_locked()
         full_profile = is_researched_profile(self._device_info)
         if not full_profile and not (
-            action in ("inspect", "music") and is_bsl78a_music_profile(self._device_info)
+            action in ("inspect", "music")
+            and (
+                is_bsl78a_music_profile(self._device_info)
+                or is_bsl96_music_profile(self._device_info)
+            )
         ):
             raise ValueError(
                 "This action requires a researched 25025 (4.6.0 / 4.7.2 / 4.8.0) 20x20 curtain profile. "
-                "BSL78A (4.4.1 / 4.5.1) supports built-in microphone music only"
+                "BSL78A (4.4.1 / 4.5.1) and BSL96 (4.8.0) support built-in microphone music only"
             )
         char = self._client.services.get_characteristic(COMMAND_CHARACTERISTIC_UUID)
         if char is None or "write-without-response" not in char.properties:

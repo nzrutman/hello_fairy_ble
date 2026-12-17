@@ -1,7 +1,8 @@
-"""Pixel/DIY protocol helpers for 400-LED Hello Fairy curtain lights.
+"""Pixel/DIY protocol helpers for 20x20 (400-LED) and 30x30 (900-LED) Hello Fairy curtain lights.
 
-Protocol details are based on captures from the Hello Fairy app and the
-reverse-engineering work in yamatt/curtains. These helpers are intentionally
+Protocol details are based on captures from the Hello Fairy app, the
+reverse-engineering work in yamatt/curtains, and live hardware verification
+on a 30x30 (BSL96 / 4.8.0) curtain. These helpers are intentionally
 Home-Assistant independent so packet construction can be unit-tested.
 Generated with aurora@aurora-smart-home
 (ha-integration-dev skill) https://github.com/tonylofgren/aurora-smart-home
@@ -16,6 +17,7 @@ HEADER = 0xAA
 MATRIX_WIDTH = 20
 MATRIX_HEIGHT = 20
 PIXEL_COUNT = MATRIX_WIDTH * MATRIX_HEIGHT
+SUPPORTED_CURTAIN_DIMENSIONS: frozenset[tuple[int, int]] = frozenset({(20, 20), (30, 30)})
 
 PACKET_PIXEL_MODE = 0xD0
 PACKET_PIXEL_BULK_UPDATE = 0xDA
@@ -24,6 +26,40 @@ PACKET_PIXEL_UPDATE = PACKET_PIXEL_BULK_UPDATE  # DIY writes captured from the o
 PIXEL_OFF = 0xFE
 PIXEL_WHITE = 0xFF
 MAX_PIXEL_UPDATES_PER_PACKET = 79  # Android full-frame chunk: 242-byte GATT value
+
+
+def is_supported_diy_curtain(info: dict | None) -> bool:
+    """Return True when GetDeviceInfo reports a supported DIY type 3 curtain."""
+    if not isinstance(info, dict):
+        return False
+    columns = info.get("columns")
+    rows = info.get("rows")
+    return (
+        info.get("diy_type") == 3
+        and isinstance(columns, int)
+        and isinstance(rows, int)
+        and (columns, rows) in SUPPORTED_CURTAIN_DIMENSIONS
+        and info.get("led_count") == columns * rows
+    )
+
+
+def curtain_dimensions(info: dict | None) -> tuple[int, int]:
+    """Return (columns, rows) for a supported curtain profile, defaulting to 20x20."""
+    if is_supported_diy_curtain(info):
+        assert info is not None
+        return (int(info["columns"]), int(info["rows"]))
+    return (MATRIX_WIDTH, MATRIX_HEIGHT)
+
+
+def expected_da_packet_lengths(pixel_count: int) -> list[int]:
+    """Return expected full-frame DA packet lengths for a pixel count (79 px/packet)."""
+    if pixel_count < 1:
+        raise ValueError("pixel_count must be >= 1")
+    full, rem = divmod(pixel_count, MAX_PIXEL_UPDATES_PER_PACKET)
+    lengths = [5 + MAX_PIXEL_UPDATES_PER_PACKET * 3] * full
+    if rem:
+        lengths.append(5 + rem * 3)
+    return lengths
 
 
 def checksum(data: Iterable[int]) -> int:
@@ -55,17 +91,19 @@ def build_draw_mode_packet() -> bytes:
 
 
 def build_clear_packet() -> bytes:
-    """Clear the 20x20 DIY matrix."""
+    """Clear the DIY matrix."""
     return build_d0_packet(0x03)
 
 
-def pixel_index(x: int, y: int) -> int:
-    """Map x/y to the controller's column-major 0..399 pixel index."""
-    if not 0 <= x < MATRIX_WIDTH:
-        raise ValueError(f"x must be 0..{MATRIX_WIDTH - 1}")
-    if not 0 <= y < MATRIX_HEIGHT:
-        raise ValueError(f"y must be 0..{MATRIX_HEIGHT - 1}")
-    return x * MATRIX_HEIGHT + y
+def pixel_index(
+    x: int, y: int, *, width: int = MATRIX_WIDTH, height: int = MATRIX_HEIGHT
+) -> int:
+    """Map x/y to the controller's column-major pixel index (0..width*height-1)."""
+    if not 0 <= x < width:
+        raise ValueError(f"x must be 0..{width - 1}")
+    if not 0 <= y < height:
+        raise ValueError(f"y must be 0..{height - 1}")
+    return x * height + y
 
 
 def validate_color_byte(color_byte: int) -> int:
@@ -101,7 +139,12 @@ def rgb_to_pixel_byte(r: int, g: int, b: int) -> int:
     return min(0xB4, max(0, round(hue_degrees / 2.0)))
 
 
-def build_pixel_update_packet(updates: Sequence[tuple[int, int, int]]) -> bytes:
+def build_pixel_update_packet(
+    updates: Sequence[tuple[int, int, int]],
+    *,
+    width: int = MATRIX_WIDTH,
+    height: int = MATRIX_HEIGHT,
+) -> bytes:
     """Build one Android-app-compatible DA packet (slot 1) with up to 79 pixels.
 
     Official Pixel 8 Pro capture, 2026-10-14:
@@ -114,7 +157,7 @@ def build_pixel_update_packet(updates: Sequence[tuple[int, int, int]]) -> bytes:
 
     payload: list[int] = [0x01]  # DIY canvas/slot ID observed in app capture
     for x, y, color_byte in updates:
-        index = pixel_index(x, y)
+        index = pixel_index(x, y, width=width, height=height)
         color = validate_color_byte(color_byte)
         payload.extend([(index >> 8) & 0xFF, index & 0xFF, color])
 
@@ -123,47 +166,62 @@ def build_pixel_update_packet(updates: Sequence[tuple[int, int, int]]) -> bytes:
 
 def iter_pixel_update_packets(
     updates: Sequence[tuple[int, int, int]],
+    *,
+    width: int = MATRIX_WIDTH,
+    height: int = MATRIX_HEIGHT,
 ) -> Iterable[bytes]:
     """Yield verified-format DA packets, batching updates 79 pixels at a time."""
     for offset in range(0, len(updates), MAX_PIXEL_UPDATES_PER_PACKET):
         batch = updates[offset : offset + MAX_PIXEL_UPDATES_PER_PACKET]
         if batch:
-            yield build_pixel_update_packet(batch)
+            yield build_pixel_update_packet(batch, width=width, height=height)
 
 
-def row_major_frame_to_updates(pixels: Sequence[int]) -> list[tuple[int, int, int]]:
-    """Convert 400 row-major color bytes to controller x/y updates."""
-    if len(pixels) != PIXEL_COUNT:
-        raise ValueError(f"frame must contain exactly {PIXEL_COUNT} pixels")
+def row_major_frame_to_updates(
+    pixels: Sequence[int],
+    *,
+    width: int = MATRIX_WIDTH,
+    height: int = MATRIX_HEIGHT,
+) -> list[tuple[int, int, int]]:
+    """Convert width*height row-major color bytes to controller x/y updates."""
+    expected = width * height
+    if len(pixels) != expected:
+        raise ValueError(f"frame must contain exactly {expected} pixels")
 
     updates: list[tuple[int, int, int]] = []
-    for y in range(MATRIX_HEIGHT):
-        for x in range(MATRIX_WIDTH):
-            color = validate_color_byte(pixels[y * MATRIX_WIDTH + x])
+    for y in range(height):
+        for x in range(width):
+            color = validate_color_byte(pixels[y * width + x])
             updates.append((x, y, color))
     return updates
 
 
-def split_virtual_frame(pixels: Sequence[int], curtain_count: int) -> list[list[int]]:
-    """Split one (20 * N) x 20 row-major canvas into N 20x20 frames.
+def split_virtual_frame(
+    pixels: Sequence[int],
+    curtain_count: int,
+    *,
+    tile_width: int = MATRIX_WIDTH,
+    tile_height: int = MATRIX_HEIGHT,
+) -> list[list[int]]:
+    """Split one (tile_width * N) x tile_height row-major canvas into N frames.
 
-    Curtains are ordered left-to-right. Each returned frame is row-major 20x20.
+    Curtains are ordered left-to-right. Each returned frame is row-major tile_width x tile_height.
     """
     if curtain_count < 1:
         raise ValueError("curtain_count must be >= 1")
 
-    virtual_width = MATRIX_WIDTH * curtain_count
-    expected = virtual_width * MATRIX_HEIGHT
+    virtual_width = tile_width * curtain_count
+    expected = virtual_width * tile_height
     if len(pixels) != expected:
         raise ValueError(
             f"virtual frame for {curtain_count} curtains must contain {expected} pixels"
         )
 
     frames = [[] for _ in range(curtain_count)]
-    for y in range(MATRIX_HEIGHT):
+    for y in range(tile_height):
         row_offset = y * virtual_width
         for curtain in range(curtain_count):
-            start = row_offset + curtain * MATRIX_WIDTH
-            end = start + MATRIX_WIDTH
+            start = row_offset + curtain * tile_width
+            end = start + tile_width
             frames[curtain].extend(validate_color_byte(value) for value in pixels[start:end])
     return frames

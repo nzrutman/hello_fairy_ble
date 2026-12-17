@@ -507,6 +507,18 @@ export class HelloFairyStudioPanel extends HTMLElement {
       this._showLayout();
       return false;
     }
+    const sizes = new Set(
+      next.map((a) => {
+        const d = this._devices.find((item) => item.address === a);
+        return `${d?.columns || 20}x${d?.rows || 20}`;
+      }),
+    );
+    if (sizes.size > 1) {
+      this._$("layout-message").textContent =
+        "Curtains in one layout must have the same LED dimensions.";
+      this._showLayout();
+      return false;
+    }
     if (JSON.stringify(next) === JSON.stringify(this._selected)) return true;
     if (
       (this._canvas?._pixels.some((p) => p !== 254) ||
@@ -609,7 +621,12 @@ export class HelloFairyStudioPanel extends HTMLElement {
     );
     const identified = curtains.filter((d) => d.kind === "curtain");
     const signature = JSON.stringify(
-      curtains.map(({ address, name }) => ({ address, name })),
+      curtains.map(({ address, name, columns, rows }) => ({
+        address,
+        name,
+        columns: columns || 20,
+        rows: rows || 20,
+      })),
     );
     if (signature !== this._layoutSignature) {
       this._canvas.setConfig({ title: "Curtain editor", curtains });
@@ -645,9 +662,10 @@ export class HelloFairyStudioPanel extends HTMLElement {
       !this._pending().length
         ? `<p class="help"><strong>Installation corrections</strong> are saved in Home Assistant per curtain. They apply to future Studio uploads, favorites, playlists, messages and clocks. The canvas stays in artwork coordinates; hidden edges are counted on the canvas and shaded there. Native movement directions are not remapped.</p>${this._selected
             .map((address) => {
-              const name =
-                this._devices.find((d) => d.address === address)?.name ||
-                address;
+              const device = this._devices.find((d) => d.address === address);
+              const name = device?.name || address;
+              const cols = device?.columns || 20;
+              const rows = device?.rows || 20;
               const o = this._orientations[address] || {};
               return `<div class="device orientation-row"><span class="orientation-name">${escape(name)}</span><div class="orientation-controls"><label class="orientation-field">Rotate <select data-orientation="rotation" data-curtain="${escape(address)}" aria-label="Rotate ${escape(name)}">${[0, 90, 180, 270].map((v) => `<option value="${v}" ${v === (o.rotation || 0) ? "selected" : ""}>${v}° clockwise</option>`).join("")}</select></label><label class="orientation-field"><input type="checkbox" data-orientation="flip_h" data-curtain="${escape(address)}" ${o.flip_h ? "checked" : ""}>Flip left/right</label><label class="orientation-field"><input type="checkbox" data-orientation="flip_v" data-curtain="${escape(address)}" ${o.flip_v ? "checked" : ""}>Flip up/down</label></div><div class="orientation-controls hidden-edges" title="Columns and rows that cannot be seen (a shortened curtain or a window frame), counted on the editor canvas. Hidden LEDs stay off; pictures, messages and clocks fit the rest."><span class="orientation-field">Hidden edges</span>${[
                 ["hide_left", "Left"],
@@ -657,7 +675,7 @@ export class HelloFairyStudioPanel extends HTMLElement {
               ]
                 .map(
                   ([key, label]) =>
-                    `<label class="orientation-field">${label} <input type="number" min="0" max="19" step="1" data-orientation="${key}" data-curtain="${escape(address)}" aria-label="${label} hidden ${key === "hide_left" || key === "hide_right" ? "columns" : "rows"} on ${escape(name)}" value="${o[key] || 0}"></label>`,
+                    `<label class="orientation-field">${label} <input type="number" min="0" max="${key === "hide_left" || key === "hide_right" ? cols - 1 : rows - 1}" step="1" data-orientation="${key}" data-curtain="${escape(address)}" aria-label="${label} hidden ${key === "hide_left" || key === "hide_right" ? "columns" : "rows"} on ${escape(name)}" value="${o[key] || 0}"></label>`,
                 )
                 .join("")}</div></div>`;
             })

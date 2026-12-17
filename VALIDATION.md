@@ -2,6 +2,16 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
+## Hardware verification: 30×30 (900-LED) `BSL96` / `4.8.0` curtain
+
+Physical testing on a 900-LED 30×30 curtain (`model=BSL96`, `firmware=4.8.0`, `led_count=900`, `columns=30`, `rows=30`, `diy_type=3`) behind an ESPHome Bluetooth proxy on Home Assistant verified:
+
+- `AA 00` device info (`aa001d342e382e3042534c39360000000000000000000003841e011e02030107e0`, extension tag `07` width `0`, no tag `08`) and `AA 01` status brightness decoding directly as percent (`100.0%`).
+- Full-frame 30×30 static DIY upload (12 `DA` packets: 11×242 B + 1×98 B, column-major `x * 30 + y`, detailed corner-to-corner artwork).
+- 30×30 two-picture animation upload (`D7`/`DA`/`DC`, 24 `DA` packets across slots 1 and 2). A physical 4-picture upload test using the `25025` multi-picture `D0` count sequence (`D0 05 64 64 04`) did not play all four frames on `BSL96 / 4.8.0` (only 2-picture animations worked), so `animation_frame_limit` remains `2`.
+- Built-in microphone music mode (`0x03`, mode 3) without extension tag `08`.
+- Native write-action check: `inspect` queries (`0x0C`, `0xDD`, `0x06`, `0x07`), `clock_sync` (`0x05` echo), `timer` single-slot write/readback (`0x06`/`0x07`), and preset speed `0x0C` (`10%` vs `100%` via the Speed number entity on `Fireworks` scene 17) worked on hardware. However, `countdown` (`0x04`) did not report a matching `countdown_seconds` in `AA 01` status readback whether off (`power=False` and `power=True`) or on (`power=False`), so `BSL96 / 4.8.0` is conservatively gated to `inspect` + `music` (like `BSL78A`) rather than unlocked in `RESEARCHED_PROFILES`.
+
 ## Automated checks (2.3.0)
 
 - 523 tests passed on Home Assistant 2026.9.3 and 523 on 2026.10.1 in offline Python 3.14 containers. Each run reported one blocked socket warning during Home Assistant dependency setup for the options-flow test.

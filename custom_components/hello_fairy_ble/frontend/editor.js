@@ -37,10 +37,27 @@ export function normalizeConfig(config) {
       .toUpperCase();
     if (!/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(address))
       throw new Error(`Curtain ${i + 1} needs a valid Bluetooth address.`);
-    return { name: String(c.name || `Curtain ${i + 1}`).slice(0, 80), address };
+    const columns = c.columns ?? c.snapshot?.device_info?.columns ?? 20;
+    const rows = c.rows ?? c.snapshot?.device_info?.rows ?? 20;
+    const validSize =
+      (columns === 20 && rows === 20) || (columns === 30 && rows === 30);
+    return {
+      name: String(c.name || `Curtain ${i + 1}`).slice(0, 80),
+      address,
+      columns: validSize ? columns : 20,
+      rows: validSize ? rows : 20,
+    };
   });
   if (new Set(checked.map((c) => c.address)).size !== checked.length)
     throw new Error("Each curtain must have a different address.");
+  if (
+    checked.some(
+      (c) => c.columns !== checked[0].columns || c.rows !== checked[0].rows,
+    )
+  )
+    throw new Error(
+      "Curtains in one layout must have the same LED dimensions.",
+    );
   return {
     type: "hello-fairy-canvas-editor",
     title: String(config.title || "Curtain Studio"),
@@ -76,10 +93,10 @@ export function pixelCss(p) {
       : `hsl(${p * 2} 100% 56%)`;
 }
 
-export function validateFrame(pixels, width) {
+export function validateFrame(pixels, width, height = 20) {
   if (
     !Array.isArray(pixels) ||
-    pixels.length !== width * 20 ||
+    pixels.length !== width * height ||
     pixels.some(
       (p) =>
         !Number.isInteger(p) ||
@@ -87,18 +104,23 @@ export function validateFrame(pixels, width) {
     )
   ) {
     throw new Error(
-      `Pattern must contain ${width * 20} supported pixel colors for this layout.`,
+      `Pattern must contain ${width * height} supported pixel colors for this layout.`,
     );
   }
   return pixels.slice();
 }
 
-export function splitFrame(pixels, count) {
-  validateFrame(pixels, count * 20);
+export function splitFrame(pixels, count, tileWidth = 20, tileHeight = 20) {
+  validateFrame(pixels, count * tileWidth, tileHeight);
   return Array.from({ length: count }, (_, c) =>
     Array.from(
-      { length: 400 },
-      (_, i) => pixels[Math.floor(i / 20) * count * 20 + c * 20 + (i % 20)],
+      { length: tileWidth * tileHeight },
+      (_, i) =>
+        pixels[
+          Math.floor(i / tileWidth) * count * tileWidth +
+            c * tileWidth +
+            (i % tileWidth)
+        ],
     ),
   );
 }
@@ -151,8 +173,12 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       JSON.stringify(this._config?.curtains) !==
       JSON.stringify(config.curtains);
     this._config = config;
-    this._width = config.curtains.length * 20;
-    this._region = { x: 0, y: 0, width: this._width, height: 20 };
+    this._tileWidth = config.curtains[0].columns || 20;
+    this._tileHeight = config.curtains[0].rows || 20;
+    this._width = config.curtains.length * this._tileWidth;
+    this._height = this._tileHeight;
+    this._cell = this._height > 20 ? 14 : 20;
+    this._region = { x: 0, y: 0, width: this._width, height: this._height };
     this._regionTarget = "all";
     this._$ = null;
     this._visibleKey = null;
@@ -162,7 +188,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       this._pictureDraft = null;
       this._activeFrame = 0;
       this._animationFrames = [null, null];
-      this._pixels = Array(this._width * 20).fill(OFF);
+      this._pixels = Array(this._width * this._height).fill(OFF);
       this._undo = [];
       this._redo = [];
       this._image = null;
@@ -190,11 +216,18 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     );
     let area, tiles;
     try {
-      area = visibleArea(list);
-      tiles = list.map((o) => visibleArea([o]));
+      area = visibleArea(list, this._tileWidth, this._tileHeight);
+      tiles = list.map((o) =>
+        visibleArea([o], this._tileWidth, this._tileHeight),
+      );
     } catch {
-      area = { x: 0, y: 0, width: this._width, height: 20 };
-      tiles = list.map(() => ({ x: 0, y: 0, width: 20, height: 20 }));
+      area = { x: 0, y: 0, width: this._width, height: this._height };
+      tiles = list.map(() => ({
+        x: 0,
+        y: 0,
+        width: this._tileWidth,
+        height: this._tileHeight,
+      }));
     }
     const key = JSON.stringify([area, tiles]);
     if (key === this._visibleKey) return;
@@ -212,18 +245,20 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     this._syncRegion();
   }
   _hasHiddenEdges() {
-    return this._visibleTiles?.some((t) => t.width < 20 || t.height < 20);
+    return this._visibleTiles?.some(
+      (t) => t.width < this._tileWidth || t.height < this._tileHeight,
+    );
   }
   _targetRegion(target) {
     return target === "visible"
       ? this._visible
-      : { x: 0, y: 0, width: this._width, height: 20 };
+      : { x: 0, y: 0, width: this._width, height: this._height };
   }
   _badgeText() {
     const n = this._config.curtains.length;
     const v = this._visible;
     return (
-      `${n} curtain${n > 1 ? "s" : ""} · ${this._width} × 20` +
+      `${n} curtain${n > 1 ? "s" : ""} · ${this._width} × ${this._height}` +
       (this._hasHiddenEdges() ? ` · ${v.width} × ${v.height} visible` : "")
     );
   }
@@ -290,13 +325,13 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       <h3>Work area</h3><label for="region-target">Target area</label><select id="region-target"><option value="all">Whole canvas</option><option value="visible" id="region-visible" ${this._hasHiddenEdges() ? "" : "hidden"}>Visible area</option>${this._config.curtains.map((c, i) => `<option value="${i}">${esc(c.name)}</option>`).join("")}<option value="custom">Custom rectangle</option></select>
       <div class="coords">${[
         ["rx", "X", 0, this._width - 1],
-        ["ry", "Y", 0, 19],
+        ["ry", "Y", 0, this._height - 1],
         ["rw", "Width", 1, this._width],
-        ["rh", "Height", 1, 20],
+        ["rh", "Height", 1, this._height],
       ]
         .map(
           ([id, label, min, max]) =>
-            `<label>${label}<input id="${id}" aria-label="Region ${label}" type="number" min="${min}" max="${max}" value="${id === "rw" ? this._width : id === "rh" ? 20 : 0}"></label>`,
+            `<label>${label}<input id="${id}" aria-label="Region ${label}" type="number" min="${min}" max="${max}" value="${id === "rw" ? this._width : id === "rh" ? this._height : 0}"></label>`,
         )
         .join(
           "",
@@ -315,7 +350,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
         .join(
           "",
         )}<option value="custom">Custom hues</option></select><label for="palette-custom">Custom hue angles, separated by commas (0–360, white or off)</label><input id="palette-custom" value="0, 120, 240" maxlength="160"><label class="check"><input id="palette-white" type="checkbox">Also recolor white pixels</label><button id="palette-apply">Recolor selected area</button><p class="info">Each hue maps to its nearest palette hue. Off stays off; white stays white unless selected. Colors are vivid hues, white or off; there is no per-pixel dimming.</p>
-      <h3>Symmetry &amp; repetition</h3><div class="tools"><button data-transform="flip-h">Flip ↔ area</button><button data-transform="flip-v">Flip ↕ area</button><button data-transform="mirror-h">Mirror left half</button><button data-transform="mirror-v">Mirror top half</button><button data-transform="rotate-90">Rotate 90°</button><button data-transform="rotate-180">Rotate 180°</button></div><p class="info">Rotation keeps the area size. A 90° turn centers and crops rectangles; uncovered pixels turn off.</p><div class="coords"><label>Tile width<input id="tile-width" type="number" min="1" max="${this._width}" value="5"></label><label>Tile height<input id="tile-height" type="number" min="1" max="20" value="5"></label></div><button id="tile-apply">Repeat top-left tile across area</button><p class="info">Draw a tile in the area's top-left corner, then repeat it. Pattern buttons above also fill only the selected area.</p></details>
+      <h3>Symmetry &amp; repetition</h3><div class="tools"><button data-transform="flip-h">Flip ↔ area</button><button data-transform="flip-v">Flip ↕ area</button><button data-transform="mirror-h">Mirror left half</button><button data-transform="mirror-v">Mirror top half</button><button data-transform="rotate-90">Rotate 90°</button><button data-transform="rotate-180">Rotate 180°</button></div><p class="info">Rotation keeps the area size. A 90° turn centers and crops rectangles; uncovered pixels turn off.</p><div class="coords"><label>Tile width<input id="tile-width" type="number" min="1" max="${this._width}" value="5"></label><label>Tile height<input id="tile-height" type="number" min="1" max="${this._height}" value="5"></label></div><button id="tile-apply">Repeat top-left tile across area</button><p class="info">Draw a tile in the area's top-left corner, then repeat it. Pattern buttons above also fill only the selected area.</p></details>
       <section class="design-tools" aria-label="Design and playback">
         <label class="label" for="movement" style="margin-top:16px">Movement</label><select id="movement"></select>
         <label class="label" for="speed" style="margin-top:12px">Speed <output id="speed-value">100%</output></label><input id="speed" type="range" min="0" max="100" step="1" value="100">
@@ -323,7 +358,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
         <button id="apply-playback">Apply movement &amp; speed</button><p class="info">Send a design first. Then this button changes its movement and speed without uploading the pictures again. Each curtain plays independently.</p>
       </section>
 
-      <details><summary>Save, open &amp; more tools</summary><div class="extras"><button id="flip-h">Flip ↔</button><button id="flip-v">Flip ↕</button><button id="clear">Clear canvas</button><button id="save">Save design</button><button id="load">Open design</button></div><input class="hidden" id="pattern-file" type="file" accept="application/json,.json"><p class="info">The preview uses the curtain’s colors: vivid hues, white and off. Dark colors become bright hues. Image details simplify to ${this._width} × 20 pixels.</p><p class="info"><strong>Layout:</strong> ${this._config.curtains.map((c) => esc(c.name)).join(" → ")}. Arrange curtains left to right using Display layout above.</p><p class="info">Opening an image or editing the canvas does not change your lights.</p></details></section></div>
+      <details><summary>Save, open &amp; more tools</summary><div class="extras"><button id="flip-h">Flip ↔</button><button id="flip-v">Flip ↕</button><button id="clear">Clear canvas</button><button id="save">Save design</button><button id="load">Open design</button></div><input class="hidden" id="pattern-file" type="file" accept="application/json,.json"><p class="info">The preview uses the curtain’s colors: vivid hues, white and off. Dark colors become bright hues. Image details simplify to ${this._width} × ${this._height} pixels.</p><p class="info"><strong>Layout:</strong> ${this._config.curtains.map((c) => esc(c.name)).join(" → ")}. Arrange curtains left to right using Display layout above.</p><p class="info">Opening an image or editing the canvas does not change your lights.</p></details></section></div>
       <footer><div id="status" class="status" role="status" aria-live="polite">Ready. Choose an image or draw a pattern.</div><button id="send" class="send">Send to curtain${this._config.curtains.length > 1 ? "s" : ""}</button></footer><div class="version">Curtain Studio ${VERSION}</div></ha-card>`;
     const $ = (id) => this.shadowRoot.getElementById(id);
     this._$ = $;
@@ -366,7 +401,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     $("flip-h").onclick = () =>
       this._edit(() => {
         const old = this._pixels.slice();
-        for (let y = 0; y < 20; y++)
+        for (let y = 0; y < this._height; y++)
           for (let x = 0; x < this._width; x++)
             this._pixels[y * this._width + x] =
               old[y * this._width + this._width - 1 - x];
@@ -374,9 +409,10 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     $("flip-v").onclick = () =>
       this._edit(() => {
         const old = this._pixels.slice();
-        for (let y = 0; y < 20; y++)
+        for (let y = 0; y < this._height; y++)
           for (let x = 0; x < this._width; x++)
-            this._pixels[y * this._width + x] = old[(19 - y) * this._width + x];
+            this._pixels[y * this._width + x] =
+              old[(this._height - 1 - y) * this._width + x];
       });
     $("save").onclick = () => this._savePattern();
     $("load").onclick = () => $("pattern-file").click();
@@ -397,8 +433,8 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     $("animation-test").onclick = () => {
       if (this._busy || this._loading) return;
       this._animationFrames = [
-        Array(this._width * 20).fill(164),
-        Array(this._width * 20).fill(60),
+        Array(this._width * this._height).fill(164),
+        Array(this._width * this._height).fill(60),
       ];
       this._changeKind("animation");
       this._activeFrame = 0;
@@ -434,11 +470,13 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       b.onclick = () =>
         this._toolEdit(() => {
           const r = this._region;
-          const patternWidth = Math.ceil(r.width / 20) * 20;
+          const patternWidth =
+            Math.ceil(r.width / this._tileWidth) * this._tileWidth;
           const pattern = makePattern(
             b.dataset.pattern,
             patternWidth,
             this._brush === OFF ? 0 : this._brush,
+            this._height,
           );
           this._pixels = mapRegion(
             this._pixels,
@@ -446,21 +484,28 @@ export class HelloFairyCurtainStudio extends HTMLElement {
             r,
             (x, y) =>
               pattern[
-                Math.min(19, Math.floor((y * 20) / r.height)) * patternWidth +
+                Math.min(
+                  this._height - 1,
+                  Math.floor((y * this._height) / r.height),
+                ) *
+                  patternWidth +
                   Math.min(
                     patternWidth - 1,
                     Math.floor((x * patternWidth) / r.width),
                   )
               ],
+            this._height,
           );
         });
     for (const c of this.shadowRoot.querySelectorAll("[data-pattern-preview]"))
-      this._mini(c, makePattern(c.dataset.patternPreview, 20, 0), 20);
+      this._mini(c, makePattern(c.dataset.patternPreview, 20, 0, 20), 20, 20);
     const grid = $("grid");
-    grid.width = this._width * 20;
-    grid.height = 400;
-    grid.style.minWidth = this._width <= 40 ? "0px" : `${this._width * 8}px`;
-    grid.style.maxWidth = `${this._width * 20}px`;
+    const cell = this._cell;
+    grid.width = this._width * cell;
+    grid.height = this._height * cell;
+    grid.style.minWidth =
+      this._width <= this._tileWidth * 2 ? "0px" : `${this._width * 8}px`;
+    grid.style.maxWidth = `${this._width * cell}px`;
     grid.style.margin = "auto";
     grid.onpointerdown = (e) => {
       if (
@@ -523,7 +568,12 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       this._regionTarget = n;
       this._region = ["all", "visible"].includes(n)
         ? { ...this._targetRegion(n) }
-        : { x: Number(n) * 20, y: 0, width: 20, height: 20 };
+        : {
+            x: Number(n) * this._tileWidth,
+            y: 0,
+            width: this._tileWidth,
+            height: this._height,
+          };
       this._syncRegion();
     };
     $("region-apply").onclick = () => {
@@ -541,6 +591,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
             ]),
           ),
           this._width,
+          this._height,
         );
         $("region-target").value = "custom";
         this._regionTarget = "custom";
@@ -557,6 +608,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
             this._width,
             this._region,
             () => this._brush,
+            this._height,
           )),
       );
     $("region-clear").onclick = () =>
@@ -567,6 +619,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
             this._width,
             this._region,
             () => OFF,
+            this._height,
           )),
       );
     $("text-clock").onclick = () => {
@@ -592,6 +645,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
             wrap: $("text-wrap").checked,
             clear: $("text-clear").checked,
           },
+          this._height,
         );
         this._pixels = report.pixels;
       });
@@ -612,6 +666,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
           this._region,
           palette,
           $("palette-white").checked,
+          this._height,
         );
       });
     for (const b of this.shadowRoot.querySelectorAll("[data-transform]"))
@@ -623,6 +678,8 @@ export class HelloFairyCurtainStudio extends HTMLElement {
               this._width,
               this._region,
               b.dataset.transform,
+              {},
+              this._height,
             )),
         );
     $("tile-apply").onclick = () =>
@@ -637,6 +694,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
               tileWidth: Number($("tile-width").value),
               tileHeight: Number($("tile-height").value),
             },
+            this._height,
           )),
       );
   }
@@ -696,8 +754,11 @@ export class HelloFairyCurtainStudio extends HTMLElement {
         ),
       ),
       y = Math.min(
-        19,
-        Math.max(0, Math.floor(((e.clientY - rect.top) / rect.height) * 20)),
+        this._height - 1,
+        Math.max(
+          0,
+          Math.floor(((e.clientY - rect.top) / rect.height) * this._height),
+        ),
       );
     let a = this._lastPoint || { x, y };
     const steps = Math.max(Math.abs(x - a.x), Math.abs(y - a.y), 1);
@@ -726,7 +787,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       const [dx, dy] = arrows[e.key];
       this._cursor = {
         x: Math.max(0, Math.min(this._width - 1, x + dx)),
-        y: Math.max(0, Math.min(19, y + dy)),
+        y: Math.max(0, Math.min(this._height - 1, y + dy)),
       };
       this._draw();
     } else if ([" ", "Enter", "Delete", "Backspace"].includes(e.key)) {
@@ -749,36 +810,40 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     this._stopMovementPreview();
     if (!this._$) return;
     const canvas = this._$("grid"),
-      ctx = canvas.getContext("2d");
+      ctx = canvas.getContext("2d"),
+      cell = this._cell || 20,
+      pad = cell >= 20 ? 2 : 1,
+      dot = cell - pad * 2;
     ctx.fillStyle = "#0c1628";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    for (let y = 0; y < 20; y++)
+    for (let y = 0; y < this._height; y++)
       for (let x = 0; x < this._width; x++) {
         ctx.fillStyle = pixelCss(this._pixels[y * this._width + x]);
-        ctx.fillRect(x * 20 + 2, y * 20 + 2, 16, 16);
+        ctx.fillRect(x * cell + pad, y * cell + pad, dot, dot);
       }
-    for (let x = 20; x < this._width; x += 20) {
+    for (let x = this._tileWidth; x < this._width; x += this._tileWidth) {
       ctx.fillStyle = "#9eb0c8";
-      ctx.fillRect(x * 20 - 1, 0, 2, 400);
+      ctx.fillRect(x * cell - 1, 0, 2, this._height * cell);
     }
     if (this._hasHiddenEdges()) {
       // Shade LEDs that cannot be seen (Display layout → hidden edges).
       ctx.fillStyle = "rgba(6, 12, 24, 0.78)";
+      const tilePx = this._tileWidth * cell;
       this._visibleTiles.forEach((t, i) => {
-        const left = i * 400;
-        ctx.fillRect(left, 0, 400, t.y * 20);
+        const left = i * tilePx;
+        ctx.fillRect(left, 0, tilePx, t.y * cell);
         ctx.fillRect(
           left,
-          (t.y + t.height) * 20,
-          400,
-          (20 - t.y - t.height) * 20,
+          (t.y + t.height) * cell,
+          tilePx,
+          (this._height - t.y - t.height) * cell,
         );
-        ctx.fillRect(left, t.y * 20, t.x * 20, t.height * 20);
+        ctx.fillRect(left, t.y * cell, t.x * cell, t.height * cell);
         ctx.fillRect(
-          left + (t.x + t.width) * 20,
-          t.y * 20,
-          (20 - t.x - t.width) * 20,
-          t.height * 20,
+          left + (t.x + t.width) * cell,
+          t.y * cell,
+          (this._tileWidth - t.x - t.width) * cell,
+          t.height * cell,
         );
       });
       const v = this._visible;
@@ -786,10 +851,10 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       ctx.lineWidth = 2;
       ctx.setLineDash([8, 5]);
       ctx.strokeRect(
-        v.x * 20 + 1,
-        v.y * 20 + 1,
-        v.width * 20 - 2,
-        v.height * 20 - 2,
+        v.x * cell + 1,
+        v.y * cell + 1,
+        v.width * cell - 2,
+        v.height * cell - 2,
       );
       ctx.setLineDash([]);
     }
@@ -797,15 +862,15 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     ctx.strokeStyle = "#39d8bc";
     ctx.lineWidth = 2;
     ctx.strokeRect(
-      r.x * 20 + 1,
-      r.y * 20 + 1,
-      r.width * 20 - 2,
-      r.height * 20 - 2,
+      r.x * cell + 1,
+      r.y * cell + 1,
+      r.width * cell - 2,
+      r.height * cell - 2,
     );
     const { x, y } = this._cursor;
     ctx.strokeStyle = "#fff";
     ctx.lineWidth = 1;
-    ctx.strokeRect(x * 20 + 0.5, y * 20 + 0.5, 19, 19);
+    ctx.strokeRect(x * cell + 0.5, y * cell + 0.5, cell - 1, cell - 1);
     this._$("position").textContent =
       `Selected: x${x}, y${y} · arrows move · Space paints · Delete erases`;
   }
@@ -837,9 +902,12 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     const settings = { ...this._settings[this._designKind] };
     const animation = this._designKind === "animation";
     const width = this._width;
+    const height = this._height;
+    const tileWidth = this._tileWidth;
+    const mcell = height > 20 ? 6 : 8;
     const canvas = this._$("motion-preview");
-    canvas.width = width * 8;
-    canvas.height = 160;
+    canvas.width = width * mcell;
+    canvas.height = height * mcell;
     canvas.style.minWidth = "0";
     const ctx = canvas.getContext("2d");
     this._$("motion-output").hidden = false;
@@ -854,6 +922,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
         settings,
         elapsed,
         animation,
+        height,
       );
       ctx.globalAlpha = 1;
       ctx.fillStyle = "#0c1628";
@@ -862,12 +931,17 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       result.pixels.forEach((p, i) => {
         if (p === OFF) return;
         ctx.fillStyle = pixelCss(p);
-        ctx.fillRect((i % width) * 8 + 1, Math.floor(i / width) * 8 + 1, 6, 6);
+        ctx.fillRect(
+          (i % width) * mcell + 1,
+          Math.floor(i / width) * mcell + 1,
+          mcell - 2,
+          mcell - 2,
+        );
       });
       ctx.globalAlpha = 1;
-      for (let x = 20; x < width; x += 20) {
+      for (let x = tileWidth; x < width; x += tileWidth) {
         ctx.fillStyle = "#9eb0c8";
-        ctx.fillRect(x * 8 - 1, 0, 2, 160);
+        ctx.fillRect(x * mcell - 1, 0, 2, canvas.height);
       }
     };
     paint(0);
@@ -998,7 +1072,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     this._edit(() => {
       const c = document.createElement("canvas");
       c.width = this._width;
-      c.height = 20;
+      c.height = this._height;
       const ctx = c.getContext("2d", { willReadFrequently: true });
       ctx.fillStyle = "#000";
       ctx.fillRect(0, 0, c.width, c.height);
@@ -1023,8 +1097,8 @@ export class HelloFairyCurtainStudio extends HTMLElement {
         w,
         h,
       );
-      const data = ctx.getImageData(0, 0, c.width, 20).data;
-      this._pixels = Array.from({ length: c.width * 20 }, (_, i) =>
+      const data = ctx.getImageData(0, 0, c.width, c.height).data;
+      this._pixels = Array.from({ length: c.width * c.height }, (_, i) =>
         rgbToPixel(...data.slice(i * 4, i * 4 + 4)),
       );
     });
@@ -1036,7 +1110,7 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       format: "hello-fairy-pattern",
       version: 2,
       width: this._width,
-      height: 20,
+      height: this._height,
       kind: this._designKind,
       frames:
         this._designKind === "animation"
@@ -1052,13 +1126,13 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = `curtain-${this._designKind}-${this._width}x20.json`;
+    a.download = `curtain-${this._designKind}-${this._width}x${this._height}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   async _loadPattern(file) {
     if (this._busy || this._loading) return;
-    if (file.size > 200_000) {
+    if (file.size > 400_000) {
       this._message("Design file is too large.", "error");
       return;
     }
@@ -1069,13 +1143,13 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       if (
         p.format !== "hello-fairy-pattern" ||
         p.width !== this._width ||
-        p.height !== 20
+        p.height !== this._height
       )
         throw new Error("This design uses a different canvas size.");
       let kind, frames, settings;
       if (p.version === 1) {
         kind = "picture";
-        frames = [validateFrame(p.pixels, this._width)];
+        frames = [validateFrame(p.pixels, this._width, this._height)];
         settings = { movement: "still", speed: 100, brightness: 100 };
       } else if (p.version === 2) {
         kind = p.kind;
@@ -1085,11 +1159,15 @@ export class HelloFairyCurtainStudio extends HTMLElement {
           (kind === "animation"
             ? p.frames.length < 2 ||
               p.frames.length >
-                (this._width === 20 ? ANIMATION_FRAME_IDS.length : 2)
+                (this._width === 20 && this._height === 20
+                  ? ANIMATION_FRAME_IDS.length
+                  : 2)
             : p.frames.length !== 1)
         )
           throw new Error("Invalid design pictures.");
-        frames = p.frames.map((f) => validateFrame(f, this._width));
+        frames = p.frames.map((f) =>
+          validateFrame(f, this._width, this._height),
+        );
         settings = p.settings;
         if (
           !settings ||
@@ -1238,7 +1316,12 @@ export class HelloFairyCurtainStudio extends HTMLElement {
         this._busy || this._loading || !this._animationFrames[i];
       button.setAttribute("aria-pressed", String(this._activeFrame === i));
       if (this._animationFrames[i])
-        this._mini($("thumb-" + id), this._animationFrames[i], this._width);
+        this._mini(
+          $("thumb-" + id),
+          this._animationFrames[i],
+          this._width,
+          this._height,
+        );
     });
     $("animation-state").textContent =
       frameCount > this._animationMaxFrames
@@ -1251,9 +1334,9 @@ export class HelloFairyCurtainStudio extends HTMLElement {
       this._externalBusy ||
       !this._hass?.services?.hello_fairy_ble?.set_diy_playback;
   }
-  _mini(c, pixels, width) {
+  _mini(c, pixels, width, height = 20) {
     c.width = width;
-    c.height = 20;
+    c.height = height;
     const ctx = c.getContext("2d");
     for (let i = 0; i < pixels.length; i++) {
       ctx.fillStyle = pixels[i] === OFF ? "#09111e" : pixelCss(pixels[i]);
@@ -1312,7 +1395,11 @@ export class HelloFairyCurtainStudio extends HTMLElement {
   _storeAnimationFrame(index) {
     if (this._busy || this._loading) return;
     this._finishStroke();
-    this._animationFrames[index] = validateFrame(this._pixels, this._width);
+    this._animationFrames[index] = validateFrame(
+      this._pixels,
+      this._width,
+      this._height,
+    );
     this._updateButtons();
     this._message(
       `Picture ${index === 0 ? "A" : "B"} saved in this tab. Save again after editing to update it.`,
@@ -1340,7 +1427,12 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     this._finishStroke();
     this._commitDesign();
     const pictures = this._animationFrames.map((f) =>
-      splitFrame(f, this._config.curtains.length),
+      splitFrame(
+        f,
+        this._config.curtains.length,
+        this._tileWidth,
+        this._height,
+      ),
     );
     this._busy = true;
     this._updateButtons();
@@ -1392,7 +1484,12 @@ export class HelloFairyCurtainStudio extends HTMLElement {
     )
       return;
     this._finishStroke();
-    const frames = splitFrame(this._pixels, this._config.curtains.length);
+    const frames = splitFrame(
+      this._pixels,
+      this._config.curtains.length,
+      this._tileWidth,
+      this._height,
+    );
     this._busy = true;
     this._updateButtons();
     let sent = 0;
