@@ -6,8 +6,10 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.data_entry_flow import FlowManagerResourceView
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.hello_fairy_ble import RuntimeData, async_setup
@@ -19,6 +21,34 @@ from custom_components.hello_fairy_ble.number import HelloFairyCurtainNumber
 from .conftest import ADDRESS
 
 SECOND = "AA:BB:CC:DD:EE:02"
+
+
+@pytest.mark.parametrize(
+    "members",
+    [pytest.param([], id="empty"), pytest.param([SECOND, ADDRESS], id="saved")],
+)
+async def test_connection_form_serializes(hass: HomeAssistant, members: list[str]) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Curtain",
+        unique_id=ADDRESS,
+        data={"address": ADDRESS, "name": "Curtain"},
+        options={"group_members": members, "idle_disconnect_seconds": 5},
+    )
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "connection"}
+    )
+
+    fields = FlowManagerResourceView(hass.config_entries.options)._prepare_result_json(result)[
+        "data_schema"
+    ]
+    assert fields[0]["name"] == "group_members"
+    assert fields[0]["selector"]["text"]["multiple"] is True
+    assert fields[0]["default"] == members
+    assert fields[1]["name"] == "idle_disconnect_seconds"
+    assert fields[1]["default"] == 5
 
 
 def _bare_coordinator():
@@ -129,6 +159,19 @@ async def test_options_flow_rejects_duplicate_members(hass, socket_enabled):
     )
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"group_members": "duplicate_members"}
+
+
+async def test_options_flow_rejects_too_many_members(hass: HomeAssistant) -> None:
+    entry, _ = _entry(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "connection"}
+    )
+    with pytest.raises(InvalidData):
+        await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {"group_members": [str(index) for index in range(9)], "idle_disconnect_seconds": 0},
+        )
 
 
 async def test_group_action_persists_members_and_reports_partial_failure(hass):

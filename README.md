@@ -19,15 +19,16 @@ Control Hello Fairy string lights and curtains locally over Bluetooth. Use them 
 ## Usage
 
 - **Everyday controls:** Open the light entity to change power, brightness, color, or effect. Choose from 14 named effects, such as **Fireworks** or **Candy Cane**, or use the separate **Preset** number to try other effects your device supports. The **Speed** slider adjusts animation speed from 0 to 100. Use **Refresh status** to request the device's current state after using its remote.
+- **Curtain controls:** Picture, mode, music, image flip, and timer entities are only shown for curtains once the device type has been identified. Availability still depends on the curtain's model and firmware.
 - **String patterns:** Open **Hello Fairy Studio** in the sidebar as an administrator, select a string, paint its bulbs, and choose **Send to lights**. Choose **Save as new** to make it a named light effect. To enter a pattern without painting, open **Configure → Add a pattern** on the integration entry and enter colors such as `red*5, white*5`. Saved effects can be selected on a dashboard or by name in a `light.turn_on` automation. See the [string pattern guide](STUDIO_GUIDE.md#string-patterns) for motion, editing tools, and action examples.
-- **Curtain designs:** In Studio, select your curtains from left to right. Paint or import a picture, add text, or create a two-picture animation. Save designs to the library to recall them with favorite buttons or play them in a playlist. The [Studio guide](STUDIO_GUIDE.md) covers layouts, clocks, messages, automations, and backups.
+- **Curtain designs:** In Studio, select your curtains from left to right. Paint or import a picture, add text, or create an animation. A single verified `25025` curtain on firmware `4.7.2` or `4.8.0` accepts up to eight pictures. Save designs to the library to recall them with favorite buttons or play them in a playlist. The [Studio guide](STUDIO_GUIDE.md) covers layouts, clocks, messages, automations, and backups.
 
 ## BSL78A curtains
 
 Hardware-specific controls depend on firmware:
 
 - **4.4.1:** Built-in microphone music is available in Studio and through the [native curtain controls](STUDIO_GUIDE.md#native-curtain-controls).
-- **4.5.1:** The captured 400-LED, 20 by 20 curtain profile adds picture and music controls, flip and remote settings, clock sync, native text, and static image uploads. The packet sequences were checked against app captures and simulated replies. The complete feature set still needs a hardware test.
+- **4.5.1:** Built-in microphone music is available in Studio. The captured 400-LED, 20 by 20 curtain profile also adds picture controls, flip and remote settings, clock sync, native text, and static image uploads. The packet sequences were checked against app captures and simulated replies. The complete feature set still needs a hardware test.
 
 To create a virtual curtain group, choose **Settings → Devices & services → Add integration → Hello Fairy Bluetooth Lights → Add a curtain group (virtual device)**, select the curtains, and set their left-to-right order. Use **Reconfigure** on the group to change its members or order. See [the Studio guide](STUDIO_GUIDE.md#captured-bsl78a-controls) for the upload and group actions.
 

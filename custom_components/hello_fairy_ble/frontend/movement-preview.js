@@ -12,7 +12,7 @@ export function estimateMovement(
   const cycle = 6000 - Math.max(0, Math.min(100, settings.speed)) * 45;
   const phase = Math.max(0, elapsed) / cycle;
   const movement = settings.movement;
-  const frameIndex = animation ? Math.floor(phase * 2) % 2 : 0;
+  const frameIndex = animation ? Math.floor(phase * 2) % frames.length : 0;
   const source = frames[frameIndex] || frames[0];
   const pixels = source.slice();
   let opacity = Math.max(0, Math.min(100, settings.brightness)) / 100;

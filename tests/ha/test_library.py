@@ -60,6 +60,17 @@ def curtain(hass, address=ADDRESS):
     return c
 
 
+async def test_studio_recalls_all_pictures_of_a_single_curtain_animation(library):
+    c = curtain(library.hass)
+    artwork = design(kind="animation")
+    artwork["frames"] = [[i] * 400 for i in range(8)]
+    saved_result = await library.command("save_design", {"name": "Eight", "design": artwork})
+    identifier = saved_result["designs"][0]["id"]
+    await library.command("recall", {"design_id": identifier, "addresses": [ADDRESS]})
+    await library._task
+    c.set_two_picture_animation.assert_awaited_once_with(artwork["frames"])
+
+
 async def saved(library, width=20, kind="picture", loop=False):
     result = await library.command("save_design", {"name": "Heart", "design": design(width, kind)})
     design_id = result["designs"][0]["id"]

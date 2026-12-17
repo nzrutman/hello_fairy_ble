@@ -55,9 +55,29 @@ Under the curtain layout, choose each curtain's clockwise rotation and left/righ
 
 Corrections apply once when Studio, a saved design, playlist, message or clock is sent. The canvas and saved artwork remain in logical coordinates, so a design can be reused on different installations. Corrections rotate first, then apply flips. They do not remap the device's native movement directions. Raw low-level `set_frame`/`set_pixel` actions keep their original coordinates for compatibility.
 
+### Hidden edges (shortened curtains, window frames)
+
+If some LEDs cannot be seen, because the curtain was shortened or part of it hangs behind a window frame, enter the number of hidden columns and rows under **Hidden edges**: Left, Right, Top and Bottom. Count them on the editor canvas, as the artwork is drawn: set rotation and flips first, then send a test picture and adjust the numbers until the shaded cells match the LEDs you cannot see. For example, a curtain cut to 18 × 14 and mounted mirrored behind a window uses Flip left/right, Left 2 and Bottom 6.
+
+The device still receives a full 20 × 20 frame. Studio then:
+
+- shades the hidden cells on the canvas, outlines the visible area and shows its size in the header badge (for example `1 curtain · 20 × 20 · 18 × 14 visible`);
+- selects **Visible area** as the work area, so drawing, patterns and pixel text stay inside it;
+- fits chosen images into the visible area instead of the whole 20 × 20 canvas;
+- centers messages and the clock in the visible area. The clock needs at least 17 visible columns and five rows. On short layouts, Studio can put a message icon and its text on separate pages;
+- sends hidden LEDs as off.
+
+With several curtains, Studio uses the largest rectangle of visible LEDs for fitting images, messages and the clock. A hidden column between curtains or a lack of overlapping visible rows can limit this rectangle to one curtain. Set all edges to zero to use the full canvas.
+
+## Native animations
+
+Select **Animation** in the curtain editor and paint or import each picture. A single `25025` 400-LED curtain on firmware `4.7.2` or `4.8.0` shows a **Pictures** selector for two to eight pictures after Home Assistant reads its profile. Three to eight pictures can be saved, recalled, and played in a playlist for this profile. Other curtain profiles and combined layouts use two pictures.
+
+The existing `hello_fairy_ble.set_two_picture_animation` action also accepts two to eight 400-pixel frames for that one curtain with `experimental: true`. The app capture and hardware test are in [issue #37](https://github.com/nzrutman/hello_fairy_ble/issues/37). The reporter observed that designs survived a power cycle, so avoid repeatedly uploading the same animation in a tight loop.
+
 ## Estimated movement preview
 
-Press **Play preview** beside the canvas to see a separate local simulation. It shows still, directional, looping, blink/breathe and two-picture movement, with each 20×20 curtain simulated independently. It never uploads anything or changes your saved artwork. The preview is in logical artwork coordinates; it does not simulate installation corrections.
+Press **Play preview** beside the canvas to see a separate local simulation. It shows still, directional, looping, blink/breathe and animation playback, with each 20×20 curtain simulated independently. It never uploads anything or changes your saved artwork. The preview is in logical artwork coordinates; it does not simulate installation corrections.
 
 Timing, brightness and wrapping are illustrative, not measurements of the controller's behavior. The numeric speed slider still sends the device's original native value when you deliberately upload/apply settings. The simulation is not a live view or a promise that seamless movement will cross curtain boundaries.
 
@@ -124,7 +144,7 @@ Expand **Use in Home Assistant automations** in Studio for playlist/design IDs. 
 
 Expand **Native curtain controls · experimental**, choose one curtain, and press **Inspect capabilities**. This reads the device's advertised music support, preset speed, font capability and schedule banks. It does not upload a design, change modes, set the clock or write a schedule. These additional controls require the researched 400-LED model and firmware profile; unsupported or unanswered capabilities remain unavailable. Inspect again after a new connection if a control becomes unavailable.
 
-BSL78A curtains on firmware `4.4.1` support built-in microphone music only. Inspection reads the device profile and music capability on those curtains.
+For BSL78A curtains on firmware `4.4.1` or `4.5.1`, this panel offers built-in microphone music. **Inspect capabilities** reads the device profile. Studio selects the command framing for that firmware and checks the settings reported by the curtain after sending.
 
 **Built-in music response** uses the microphone in the curtain controller. Choose Energy, Rhythm, Roll or Spectrum, sensitivity and brightness, then press **Start music response**. Home Assistant does not stream audio. Energy uses automatic colors. Other modes allow automatic colors or a hue/saturation setting. This deliberately takes over from a Studio job; select a normal HA preset or upload a Studio design to return to those modes.
 
@@ -146,7 +166,7 @@ Close the phone app, choose one curtain in **Native curtain controls**, and pres
 
 The actions in this section require a BSL78A curtain running firmware 4.5.1 with 400 LEDs in a 20×20 layout. Their packet sequences are covered by capture-based tests. Visible behavior of the complete feature set still needs a hardware test.
 
-- Use the picture number entities or `hello_fairy_ble.curtain_set_builtin_picture` to send all five captured picture fields together. The numeric picture and direction values come from captures. Use `hello_fairy_ble.curtain_set_music` for the built-in microphone, `hello_fairy_ble.curtain_sync_clock` for the clock, and the **Flip** and **Remote** switches for those controls.
+- Use the picture number entities or `hello_fairy_ble.curtain_set_builtin_picture` to send all five captured picture fields together. The numeric picture and direction values come from captures. Use **Built-in music response** in Studio or `hello_fairy_ble.curtain_set_music` to select microphone music. Use `hello_fairy_ble.curtain_sync_clock` to set the clock and the **Flip** and **Remote** switches to adjust those settings.
 - `hello_fairy_ble.native_text` sends 1 to 15 printable ASCII characters to one curtain using its built-in text mode. The action accepts the three captured color configurations listed in Developer tools.
 - `hello_fairy_ble.static_image` takes 400 RGB triples or protocol color bytes in row-major order. `hello_fairy_ble.static_group_image` takes 800 pixels for a 40×20 canvas and two curtain addresses in left-to-right order. Uploads require a connection that can carry the 95-byte pixel packet. Group transfers run in order and report partial completion if a member fails.
 - Add a virtual curtain group from the integration setup menu, select two configured curtains, then set the left-to-right order. Use the group light and its control entities for group actions, and **Reconfigure** to update membership or order. The group reapplies its saved controller roles on setup.

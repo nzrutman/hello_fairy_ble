@@ -56,12 +56,34 @@ _ICONS = {
 }
 
 
-def render_pages(text, width=20, color_byte=0, background_byte=254, icon="none"):
-    """Render centered pages; unsupported characters fail before any radio command."""
-    validate_color_byte(color_byte)
-    validate_color_byte(background_byte)
+def _frame_area(width, area):
     if type(width) is not int or width not in range(20, 161, 20):
         raise ValueError("Choose one to eight curtains")
+    x, y, columns, rows = area if area is not None else (0, 0, width, 20)
+    if not (0 <= x and 0 <= y and 0 < columns and 0 < rows):
+        raise ValueError("Visible area is invalid")
+    if x + columns > width or y + rows > 20:
+        raise ValueError("Visible area is larger than the curtains")
+    return x, y, columns, rows
+
+
+def _draw_line(frame, width, text, x, columns, top, color_byte, *, compact_colon=False):
+    glyphs = [_ROWS[char][1::3] if compact_colon and char == ":" else _ROWS[char] for char in text]
+    line_width = sum(len(glyph) // 5 for glyph in glyphs) + len(glyphs) - 1
+    left = x + (columns - line_width) // 2
+    for glyph in glyphs:
+        stride = len(glyph) // 5
+        for offset, bit in enumerate(glyph):
+            if bit == "1":
+                frame[(top + offset // stride) * width + left + offset % stride] = color_byte
+        left += stride + 1
+
+
+def render_pages(text, width=20, color_byte=0, background_byte=254, icon="none", area=None):
+    """Render centered messages, paging text and icons when space is limited."""
+    validate_color_byte(color_byte)
+    validate_color_byte(background_byte)
+    x, y, columns, rows = _frame_area(width, area)
     if not isinstance(text, str) or len(text) > 160 or not text and icon == "none":
         raise ValueError("Enter 1–160 characters or choose a notification icon")
     text = text.upper()
@@ -69,30 +91,54 @@ def render_pages(text, width=20, color_byte=0, background_byte=254, icon="none")
         raise ValueError("Use letters A–Z, digits, spaces, colon, dash, period, ! or ?")
     if icon not in ("none", *_ICONS):
         raise ValueError("Choose none, bell, heart or door")
-    columns = (width + 1) // 4
+    if rows < 5 or columns < (5 if icon != "none" else 3):
+        raise ValueError("The visible area is too small for this message")
+
     pages = []
-    for start in range(0, max(1, len(text)), columns):
-        line = text[start : start + columns]
-        frame = [background_byte] * (width * 20)
-        left = (width - (len(line) * 4 - 1)) // 2
-        top = 10 if icon != "none" else 7
-        for pos, char in enumerate(line):
-            for pixel, bit in enumerate(_ROWS[char]):
+    background = [background_byte] * (width * 20)
+    centered_top = y + (rows - 5) // 2
+    stacked = icon != "none" and bool(text) and rows >= 13
+    # Retain the original icon at row 2 and text at row 10 on a full curtain.
+    icon_top = y + max(0, (rows - 16) // 2) if stacked else centered_top
+    icon_frame = background.copy()
+    if icon != "none":
+        icon_left = x + (columns - 5) // 2
+        for dy, row in enumerate(_ICONS[icon]):
+            for dx, bit in enumerate(row):
                 if bit == "1":
-                    frame[(top + pixel // 3) * width + left + pos * 4 + pixel % 3] = color_byte
-        if icon != "none":
-            top_icon = 7 if not text else 2
-            for y, row in enumerate(_ICONS[icon]):
-                for x, bit in enumerate(row):
-                    if bit == "1":
-                        frame[(y + top_icon) * width + (width - 5) // 2 + x] = color_byte
+                    icon_frame[(icon_top + dy) * width + icon_left + dx] = color_byte
+        if not stacked:
+            pages.append(icon_frame)
+
+    per_page = (columns + 1) // 4
+    top = icon_top + 8 if stacked else centered_top
+    base = icon_frame if stacked else background
+    for start in range(0, len(text), per_page):
+        frame = base.copy()
+        _draw_line(frame, width, text[start : start + per_page], x, columns, top, color_byte)
         pages.append(frame)
     return pages
 
 
-def render_clock(now, width=20, clock_format="24h", color_byte=0, background_byte=254):
+def render_clock(now, width=20, clock_format="24h", color_byte=0, background_byte=254, area=None):
     """Render minute precision, with 12h mode using 1–12 without an AM/PM suffix."""
     if clock_format not in ("24h", "12h"):
         raise ValueError("Clock format must be 24h or 12h")
+    validate_color_byte(color_byte)
+    validate_color_byte(background_byte)
+    x, y, columns, rows = _frame_area(width, area)
+    if columns < 17 or rows < 5:
+        raise ValueError("The clock requires a visible area at least 17 columns by 5 rows")
     hour = now.hour if clock_format == "24h" else now.hour % 12 or 12
-    return render_pages(f"{hour:02d}:{now.minute:02d}", width, color_byte, background_byte)[0]
+    frame = [background_byte] * (width * 20)
+    _draw_line(
+        frame,
+        width,
+        f"{hour:02d}:{now.minute:02d}",
+        x,
+        columns,
+        y + (rows - 5) // 2,
+        color_byte,
+        compact_colon=columns < 19,
+    )
+    return frame

@@ -1,8 +1,8 @@
 """Native music and scene-speed framing traced to the official Android APK.
 
-Callers must gate music on advertised music_mode=3 and scene-speed writes on a
-valid scene-speed response from the current BLE connection. These pure helpers
-perform no discovery, writes, retries or support inference.
+Callers must verify music support and a valid scene-speed response on the
+current BLE connection before using the respective controls. These pure
+helpers perform no discovery, writes, retries or support inference.
 
 Generated with aurora@aurora-smart-home (ha-integration-dev skill)
 https://github.com/tonylofgren/aurora-smart-home

@@ -22,12 +22,13 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .animation_protocol import MAX_ANIMATION_FRAMES
 from .api import InStepUploadUnavailable
 from .const import DOMAIN
 from .coordinator import async_set_two_picture_animations_in_step
 from .diy_controls import build_playback_commands
 from .group_state import loaded_device_entries
-from .orientation import transform_frame, validate_orientation
+from .orientation import HIDE_KEYS, transform_frame, validate_orientation, visible_area
 from .pixel_protocol import split_virtual_frame, validate_color_byte
 from .rendering import render_clock, render_pages
 
@@ -53,7 +54,9 @@ def validate_design(value: dict) -> dict:
     ):
         raise ValueError("Choose a version-2 design for one to eight 20×20 curtains")
     frames = value.get("frames")
-    if not isinstance(frames, list) or len(frames) != (2 if kind == "animation" else 1):
+    min_frames = 2 if kind == "animation" else 1
+    max_frames = MAX_ANIMATION_FRAMES if kind == "animation" and width == 20 else min_frames
+    if not isinstance(frames, list) or not min_frames <= len(frames) <= max_frames:
         raise ValueError("Design must contain its complete picture(s)")
     for frame in frames:
         if not isinstance(frame, list) or len(frame) != width * 20:
@@ -552,8 +555,8 @@ class StudioLibrary:
                 self._coordinators([address])
                 data["orientations"][address.strip().upper()] = validate_orientation(
                     {
-                        k: payload.get(k, False if k != "rotation" else 0)
-                        for k in ("rotation", "flip_h", "flip_v")
+                        k: payload.get(k, False if k in ("flip_h", "flip_v") else 0)
+                        for k in ("rotation", "flip_h", "flip_v", *HIDE_KEYS)
                     }
                 )
                 await self._persist(data)
@@ -731,11 +734,19 @@ class StudioLibrary:
             return self._recall(record, coordinators)
         coordinators = self._coordinators(addresses)
         width = len(coordinators) * 20
+        area = visible_area(
+            [self.data["orientations"].get(c.device_address.upper()) for c in coordinators]
+        )
         color = payload.get("color_byte", 0)
         background = payload.get("background_byte", 254)
         if action == "show_message":
             pages = render_pages(
-                payload.get("text", ""), width, color, background, payload.get("icon", "none")
+                payload.get("text", ""),
+                width,
+                color,
+                background,
+                payload.get("icon", "none"),
+                area,
             )
             seconds = payload.get("duration", 10)
             if type(seconds) is not int or not 10 <= seconds <= 86400:
@@ -752,8 +763,8 @@ class StudioLibrary:
         if type(interval) is not int or not 60 <= interval <= 86400:
             raise ValueError("Clock interval must be 60–86400 seconds")
         clock_format = payload.get("format", "24h")
-        render_clock(dt_util.now(), width, clock_format, color, background)
-        return self._clock(coordinators, width, clock_format, color, background, interval)
+        render_clock(dt_util.now(), width, clock_format, color, background, area)
+        return self._clock(coordinators, width, clock_format, color, background, interval, area)
 
     @staticmethod
     def _picture(frame, width, name):
@@ -796,7 +807,7 @@ class StudioLibrary:
         if restore and not self._stop.is_set():
             await self._upload(restore, coordinators)
 
-    async def _clock(self, coordinators, width, clock_format, color, background, interval):
+    async def _clock(self, coordinators, width, clock_format, color, background, interval, area):
         while not self._stop.is_set():
             self.status = {
                 "state": "uploading",
@@ -804,7 +815,7 @@ class StudioLibrary:
                 "kind": "clock",
                 "message": "Updating clock",
             }
-            frame = render_clock(dt_util.now(), width, clock_format, color, background)
+            frame = render_clock(dt_util.now(), width, clock_format, color, background, area)
             await self._upload(self._picture(frame, width, "Clock"), coordinators)
             if self._stop.is_set():
                 return

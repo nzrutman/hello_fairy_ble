@@ -25,7 +25,7 @@ from .library import async_setup_library
 from .native_service import async_setup_native
 from .string_studio import async_setup_string_studio, device_kind, reported_led_count
 
-VERSION = "2.3.0"
+VERSION = "2.4.0"
 PANEL_PATH = "hello-fairy-studio"
 # Hidden alias that opens the same panel with a string light selected (the 2.1.x fork
 # registered a separate String Studio panel here).
@@ -58,7 +58,6 @@ async def async_register_studio_panel(hass: HomeAssistant) -> None:
             module_url=f"{STATIC_PATH}/panel.js?v={VERSION}",
             embed_iframe=False,
             require_admin=True,
-            config_panel_domain=DOMAIN,
             config={"version": VERSION},
         )
     if not frontend.async_panel_exists(hass, STRINGS_ALIAS_PATH):

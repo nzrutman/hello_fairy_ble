@@ -130,6 +130,7 @@ def test_researched_profiles_and_472_device_info_extensions():
     base = {"model": "25025", "led_count": 400, "columns": 20, "rows": 20, "diy_type": 3}
     assert is_researched_profile({**base, "firmware": "4.6.0"}) is True
     assert is_researched_profile({**base, "firmware": "4.7.2"}) is True
+    assert is_researched_profile({**base, "firmware": "4.8.0"}) is True
     assert is_researched_profile(None) is False
 
     raw_472 = bytes.fromhex(
@@ -137,6 +138,16 @@ def test_researched_profiles_and_472_device_info_extensions():
         "01 90 14 01 14 02 03 02 07 08 03 93"
     )
     assert decode_extensions(raw_472) == {"music_mode": 3}
+
+    raw_480 = bytes.fromhex(
+        "aa 00 1f 34 2e 38 2e 30 32 35 30 32 35 00 00 00 00 00 00 00 00 00 00 "
+        "01 90 14 01 14 02 03 02 07 08 03 92"
+    )
+    info_480 = decode_device_info(raw_480)
+    ext_480 = decode_extensions(raw_480)
+    assert info_480 == {**base, "firmware": "4.8.0"}
+    assert ext_480 == {"music_mode": 3}
+    assert is_music_supported(info_480, ext_480) is True
 
 
 def test_bsl78a_captured_device_info_and_music_support():
@@ -165,8 +176,10 @@ def test_bsl78a_captured_device_info_and_music_support():
     assert is_music_supported(info_441, {"music_mode": 2}) is False
     assert is_music_supported({**info_441, "led_count": 300}, {}) is False
     assert is_music_supported({**info_441, "firmware": "9.9.9"}, {}) is False
-    assert is_music_supported(info, {}) is False
-    assert is_music_supported(info, {"music_mode": 3}) is False
+    assert is_music_supported(info, {}) is True
+    assert is_music_supported(info, {"music_mode": 3}) is True
+    assert is_music_supported(info, {"music_mode": 2}) is False
+    assert is_music_supported(info, None) is False
 
     info_25025 = {**info, "model": "25025", "firmware": "4.6.0"}
     assert is_music_supported(info_25025, {}) is False

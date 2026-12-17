@@ -42,6 +42,8 @@ async def async_setup_entry(
             ]
         )
         return
+    if config_entry.runtime_data.is_string:
+        return
     async_add_entities(
         [
             HelloFairyCurtainSelect(hass, config_entry, "operating_mode", GROUP_MODES),

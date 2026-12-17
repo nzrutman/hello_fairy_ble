@@ -50,6 +50,8 @@ async def async_setup_entry(
     coordinator = data.coordinator
 
     async_add_entities([HelloFairyPresetNumber(coordinator), HelloFairySpeedNumber(coordinator)])
+    if data.is_string:
+        return
     async_add_entities(
         [
             HelloFairyCurtainNumber(coordinator, control, low, high)

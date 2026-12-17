@@ -11,8 +11,8 @@ const assets = path.resolve(
   "../../custom_components/hello_fairy_ble/frontend",
 );
 const html = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%}</style><hello-fairy-studio-panel></hello-fairy-studio-panel><script type="module">
-import '/panel.js?v=2.3.0';
-import * as m from '/string-editor.js?v=2.3.0';window.m=m;
+import '/panel.js?v=2.4.0';
+import * as m from '/string-editor.js?v=2.4.0';window.m=m;
 const A='AA:BB:CC:DD:EE:FF', T='AA:BB:CC:DD:EE:0F';
 const expand=(text,n)=>{const unit=[];for(const part of text.split(',')){const [c,k]=part.trim().split('*');const v=c==='off'?254:c==='white'?255:c==='red'?0:c==='green'?60:Number(c.slice(1))/2;for(let i=0;i<(Number(k)||1);i++)unit.push(v);}return Array.from({length:n},(_,i)=>unit[i%unit.length]);};
 window.store={'Red/Green':{colors:'red*5, green*5',fill:'repeat',motion:'forward',speed:30,brightness:80}};
@@ -26,9 +26,9 @@ const devices=()=>[
  {name:'Porch',address:'AA:BB:CC:DD:EE:03',discovered:true,snapshot:snap,kind:porchKind,led_count:porchKind==='string'?20:null,current_pattern:null}];
 const library={designs:[],playlist:{items:[],loop:false},status:{state:'stopped',message:'Playlist stopped'}};
 const panel=document.querySelector('hello-fairy-studio-panel');window.panel=panel;
-if(location.search.includes('alias'))panel.panel={config:{version:'2.3.0',initial_kind:'string'}};
+if(location.search.includes('alias'))panel.panel={config:{version:'2.4.0',initial_kind:'string'}};
 panel.hass={user:{id:'test-admin'},services:{hello_fairy_ble:{}},callService:async()=>{throw new Error('curtain write');},callWS:async r=>{requests.push(structuredClone(r));
- if(r.type==='hello_fairy_ble/studio/devices')return {version:'2.3.0',curtains:devices()};
+ if(r.type==='hello_fairy_ble/studio/devices')return {version:'2.4.0',curtains:devices()};
  if(r.type==='hello_fairy_ble/studio/library')return structuredClone(r.action==='status'?{status:library.status}:library);
  if(r.type==='hello_fairy_ble/studio/read_status'){porchKind='string';return snap;}
  if(r.type==='hello_fairy_ble/strings/patterns')return {patterns:(r.address===A?Object.keys(store).sort():[]).map(name=>({name,...store[name],pixels:expand(store[name].colors,r.led_count)}))};

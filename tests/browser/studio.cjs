@@ -15,7 +15,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
   if(r.action==='start')libraryData.status={state:'holding',index:0,total:libraryData.playlist.items.length,message:'Last transmitted: saved design — physical display unconfirmed'};
   if(r.action==='stop')libraryData.status={state:'stopped',message:'Playlist stopped; last design remains'};
   return structuredClone(r.action==='status'?{status:libraryData.status}:libraryData);
-}if(r.type==='hello_fairy_ble/studio/devices')return {version:'2.3.0',curtains:devices};if(r.type==='hello_fairy_ble/studio/read_status'){if(failStatus)throw new Error('No fresh report');const d=devices.find(d=>d.address===r.address);d.snapshot.reported={source:'device_notification',power:true,mode:2,scene:201,brightness_percent:100,received_at:new Date().toISOString()};return d.snapshot;}throw new Error('Unexpected WS');},callService:async(...args)=>{calls.push(args);if(delay)await new Promise(r=>setTimeout(r,delay));if(failSend)throw new Error('Simulated write failure');const [domain,action,p]=args,d=devices.find(d=>d.address===p.address);if(action==='set_frame')d.snapshot.last_upload={kind:'picture',frames:[p.pixels],sent_at:new Date().toISOString(),source:'last_upload'};if(action==='set_two_picture_animation')d.snapshot.last_upload={kind:'animation',frames:p.frames,sent_at:new Date().toISOString(),source:'last_upload'};if(action==='set_diy_playback')d.snapshot.last_playback={...p,source:'last_command'};}};panel.hass=hass;</script></body></html>`;
+}if(r.type==='hello_fairy_ble/studio/devices')return {version:'2.4.0',curtains:devices};if(r.type==='hello_fairy_ble/studio/read_status'){if(failStatus)throw new Error('No fresh report');const d=devices.find(d=>d.address===r.address);d.snapshot.reported={source:'device_notification',power:true,mode:2,scene:201,brightness_percent:100,received_at:new Date().toISOString()};return d.snapshot;}throw new Error('Unexpected WS');},callService:async(...args)=>{calls.push(args);if(delay)await new Promise(r=>setTimeout(r,delay));if(failSend)throw new Error('Simulated write failure');const [domain,action,p]=args,d=devices.find(d=>d.address===p.address);if(action==='set_frame')d.snapshot.last_upload={kind:'picture',frames:[p.pixels],sent_at:new Date().toISOString(),source:'last_upload'};if(action==='set_two_picture_animation')d.snapshot.last_upload={kind:'animation',frames:p.frames,sent_at:new Date().toISOString(),source:'last_upload'};if(action==='set_diy_playback')d.snapshot.last_playback={...p,source:'last_command'};}};panel.hass=hass;</script></body></html>`;
 const server = http.createServer((req, res) => {
   const name = req.url.split("?")[0];
   if (
@@ -190,6 +190,38 @@ async function check(name, fn) {
       assert.equal(c[1][2].kind, "animation");
       assert.equal(c[1][2].speed, 30);
       assert.equal(c[1][2].movement, "breathe");
+    },
+  );
+  await check(
+    "Verified single curtain edits and sends up to eight pictures",
+    async () => {
+      assert.equal(await e.locator("#frame-count").isVisible(), false);
+      await page.evaluate(async () => {
+        devices[0].snapshot.animation_max_frames = 8;
+        await panel._load();
+      });
+      await e.locator("#frame-count").selectOption("8");
+      await e.locator("#show-8").click();
+      await e.locator('[data-pattern="arrow"]').click();
+      const artwork = await page.evaluate(() => panel._canvas.exportDesign());
+      assert.equal(artwork.frames.length, 8);
+      await page.evaluate(() => (calls.length = 0));
+      await e.locator("#send").click();
+      await page.waitForFunction(() => !panel._canvas._busy);
+      assert.deepEqual(
+        await page.evaluate(() => calls[0][2].frames),
+        artwork.frames,
+      );
+      await e.locator("#frame-count").selectOption("2");
+      assert.equal(
+        await page.evaluate(() => panel._canvas.exportDesign().frames.length),
+        2,
+      );
+      assert.equal(await e.locator("#show-8").isVisible(), false);
+      await page.evaluate(async () => {
+        delete devices[0].snapshot.animation_max_frames;
+        await panel._load();
+      });
     },
   );
   await check(
