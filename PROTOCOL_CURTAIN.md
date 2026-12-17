@@ -41,7 +41,7 @@ Vectors: picture left, speed 20, brightness 100 → `aad00403641401fa`; animatio
 
 ## Device information, status and transport
 
-`AA0000AA` requests information. Captured firmware 4.6.0, raw model 25025 reports LED count at payload offsets 20–21, columns at 22, rows at 24 and DIY type at 26. DIY requires 400 / 20 / 20 / 3 on the active connection. Status uses an empty-payload command 01.
+`AA0000AA` requests information. Captured firmware 4.6.0, raw model 25025 reports LED count at payload offsets 20–21, columns at 22, rows at 24 and DIY type at 26. DIY accepts 400 / 20 / 20 / 3 (6 DA packets: 5×242 B + 20 B) or 900 / 30 / 30 / 3 (12 DA packets: 11×242 B + 98 B, verified on `BSL96` / `4.8.0` with column-major indexing `x * rows + y`) on the active connection. Status uses an empty-payload command 01.
 
 Status fields were checked against `GetDeviceStatusCmd` and `SceneMode`. Known curtain scene brightness is already percent; legacy scaling is retained for unverified models. Firmware and acknowledgement packets are not interpreted as status. No pixel readback is claimed.
 

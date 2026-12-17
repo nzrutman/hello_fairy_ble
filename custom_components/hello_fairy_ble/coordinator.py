@@ -31,6 +31,7 @@ from .const import (
     DEFAULT_IDLE_DISCONNECT_SECONDS,
     DOMAIN,
 )
+from .pixel_protocol import curtain_dimensions
 from .string_protocol import StringPattern
 
 _LOGGER = logging.getLogger(__name__)
@@ -148,6 +149,12 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         """The profile the light reported before (possibly in an earlier HA run)."""
         profile = self.config_entry.data.get(CONF_DEVICE_PROFILE)
         return dict(profile) if isinstance(profile, dict) else None
+
+    @property
+    def curtain_dimensions(self) -> tuple[int, int]:
+        """Return (columns, rows) for this curtain from live info or stored profile."""
+        info = self._api.studio_snapshot.get("device_info") or self.stored_profile
+        return curtain_dimensions(info)
 
     @callback
     def _async_push_data(self) -> None:

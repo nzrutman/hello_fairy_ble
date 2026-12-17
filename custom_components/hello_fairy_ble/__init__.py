@@ -39,8 +39,8 @@ from .orientation import transform_frame, validate_orientation
 from .pixel_protocol import (
     MATRIX_HEIGHT,
     MATRIX_WIDTH,
-    PIXEL_COUNT,
     PIXEL_OFF,
+    SUPPORTED_CURTAIN_DIMENSIONS,
     rgb_to_pixel_byte,
     split_virtual_frame,
     validate_color_byte,
@@ -100,8 +100,8 @@ ADDRESS_SCHEMA = vol.Schema({vol.Required(ATTR_ADDRESS): cv.string})
 SET_PIXEL_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_ADDRESS): cv.string,
-        vol.Required(ATTR_X): vol.All(vol.Coerce(int), vol.Range(min=0, max=19)),
-        vol.Required(ATTR_Y): vol.All(vol.Coerce(int), vol.Range(min=0, max=19)),
+        vol.Required(ATTR_X): vol.All(vol.Coerce(int), vol.Range(min=0, max=29)),
+        vol.Required(ATTR_Y): vol.All(vol.Coerce(int), vol.Range(min=0, max=29)),
         vol.Optional(ATTR_RGB): vol.All(cv.ensure_list, vol.Length(min=3, max=3)),
         vol.Optional(ATTR_COLOR_BYTE): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
     }
@@ -391,6 +391,13 @@ def _normalize_color(value: Any) -> int:
     )
 
 
+def _coordinator_dimensions(coordinator: HelloFairyCoordinator) -> tuple[int, int]:
+    dims = getattr(coordinator, "curtain_dimensions", None)
+    if isinstance(dims, tuple) and dims in SUPPORTED_CURTAIN_DIMENSIONS:
+        return dims
+    return (MATRIX_WIDTH, MATRIX_HEIGHT)
+
+
 def _normalize_frame(values: list[Any], expected: int) -> list[int]:
     if not isinstance(values, (list, tuple)):
         raise ValueError("pixels must be a list of colors")
@@ -455,7 +462,8 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     @_service_handler
     async def handle_set_frame(call: ServiceCall) -> None:
         coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        pixels = _normalize_frame(call.data[ATTR_PIXELS], PIXEL_COUNT)
+        width, height = _coordinator_dimensions(coordinator)
+        pixels = _normalize_frame(call.data[ATTR_PIXELS], width * height)
         await _stop_playlist(hass)
         await coordinator.set_frame(pixels)
 
@@ -466,8 +474,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         values = call.data["frames"]
         if not isinstance(values, list) or not 2 <= len(values) <= MAX_ANIMATION_FRAMES:
             raise ValueError("Animations require two to eight complete pictures")
-        frames = [_normalize_frame(frame, PIXEL_COUNT) for frame in values]
         coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+        width, height = _coordinator_dimensions(coordinator)
+        frames = [_normalize_frame(frame, width * height) for frame in values]
         await _stop_playlist(hass)
         await coordinator.set_two_picture_animation(frames)
 
@@ -488,9 +497,15 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             raise ValueError("addresses must be unique and ordered left-to-right")
 
         coordinators = [_coordinator_for_address(hass, a) for a in addresses]
-        virtual_pixel_count = PIXEL_COUNT * len(coordinators)
+        dims = {_coordinator_dimensions(c) for c in coordinators}
+        if len(dims) != 1:
+            raise ValueError("all curtains in a virtual frame must have the same dimensions")
+        tile_w, tile_h = next(iter(dims))
+        virtual_pixel_count = tile_w * tile_h * len(coordinators)
         pixels = _normalize_frame(call.data[ATTR_PIXELS], virtual_pixel_count)
-        frames = split_virtual_frame(pixels, len(coordinators))
+        frames = split_virtual_frame(
+            pixels, len(coordinators), tile_width=tile_w, tile_height=tile_h
+        )
 
         await _stop_playlist(hass)
         for coordinator, frame in zip(coordinators, frames, strict=True):
@@ -499,20 +514,19 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     @_service_handler
     async def handle_test_pattern(call: ServiceCall) -> None:
         coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        pixels = [PIXEL_OFF] * PIXEL_COUNT
+        width, height = _coordinator_dimensions(coordinator)
+        pixels = [PIXEL_OFF] * (width * height)
 
         # Border plus four distinctive corner colors. This is intentionally
         # simple and makes orientation/mirroring obvious on the physical curtain.
-        for y in range(MATRIX_HEIGHT):
-            for x in range(MATRIX_WIDTH):
-                if x in (0, MATRIX_WIDTH - 1) or y in (0, MATRIX_HEIGHT - 1):
-                    pixels[y * MATRIX_WIDTH + x] = 0xFF
+        for y in range(height):
+            for x in range(width):
+                if x in (0, width - 1) or y in (0, height - 1):
+                    pixels[y * width + x] = 0xFF
 
         pixels[0] = rgb_to_pixel_byte(255, 0, 0)  # top-left red
-        pixels[MATRIX_WIDTH - 1] = rgb_to_pixel_byte(0, 255, 0)  # top-right green
-        pixels[(MATRIX_HEIGHT - 1) * MATRIX_WIDTH] = rgb_to_pixel_byte(
-            0, 0, 255
-        )  # bottom-left blue
+        pixels[width - 1] = rgb_to_pixel_byte(0, 255, 0)  # top-right green
+        pixels[(height - 1) * width] = rgb_to_pixel_byte(0, 0, 255)  # bottom-left blue
         pixels[-1] = 0xFF  # bottom-right white
         await _stop_playlist(hass)
         await coordinator.set_frame(pixels)

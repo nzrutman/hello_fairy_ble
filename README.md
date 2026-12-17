@@ -8,7 +8,7 @@ Control Hello Fairy string lights and curtains locally over Bluetooth. Use them 
 
 - **Home Assistant 2026.9.3 or newer**, with the [Bluetooth integration](https://www.home-assistant.io/integrations/bluetooth/) and a Bluetooth adapter or active ESPHome Bluetooth proxy within range of the lights.
 - **String lights:** Models that advertise as `Hello Fairy-*` are discovered automatically. Single-row strings that report DIY type 1, such as the 50-LED M4, also support custom patterns. Some lights are sold under other brands, including Minetom; the brand name alone does not establish compatibility.
-- **Curtains:** Studio artwork requires a 400-LED, 20×20 curtain that reports DIY type 3. Music response, countdowns, and schedules depend on the model and firmware. A light that does not support Studio uploads can still use the standard light controls.
+- **Curtains:** Studio artwork requires a 400-LED (20×20) or 900-LED (30×30, e.g. `BSL96` / `4.8.0`) curtain that reports DIY type 3. Music response, countdowns, and schedules depend on the model and firmware. A light that does not support Studio uploads can still use the standard light controls.
 
 ## Installation
 

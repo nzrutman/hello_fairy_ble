@@ -214,14 +214,14 @@ export class HelloFairyDesignLibrary extends HTMLElement {
       ? this._data.designs
           .map(
             (d) =>
-              `<div class="row"><canvas data-thumb="${esc(d.id)}" aria-label="${esc(d.name)} preview"></canvas><span class="name">${esc(d.name)}<small>${d.design.width} × 20 · ${d.design.kind === "animation" ? "Two-picture animation" : "Picture"}</small></span><button data-open="${esc(d.id)}">Open</button><button data-add="${esc(d.id)}">Add to playlist</button><button data-star="${esc(d.id)}" aria-label="Favorite ${esc(d.name)}" aria-pressed="${this._data.favorites.some((f) => f.design_id === d.id)}">${this._data.favorites.some((f) => f.design_id === d.id) ? "★ Unstar" : "☆ Favorite"}</button><button data-delete="${esc(d.id)}" aria-label="Delete ${esc(d.name)}">Delete</button></div>`,
+              `<div class="row"><canvas data-thumb="${esc(d.id)}" aria-label="${esc(d.name)} preview"></canvas><span class="name">${esc(d.name)}<small>${d.design.width} × ${d.design.height || 20} · ${d.design.kind === "animation" ? (d.design.frames.length > 2 ? `${d.design.frames.length}-picture animation` : "Two-picture animation") : "Picture"}</small></span><button data-open="${esc(d.id)}">Open</button><button data-add="${esc(d.id)}">Add to playlist</button><button data-star="${esc(d.id)}" aria-label="Favorite ${esc(d.name)}" aria-pressed="${this._data.favorites.some((f) => f.design_id === d.id)}">${this._data.favorites.some((f) => f.design_id === d.id) ? "★ Unstar" : "☆ Favorite"}</button><button data-delete="${esc(d.id)}" aria-label="Delete ${esc(d.name)}">Delete</button></div>`,
           )
           .join("")
       : "<p>No saved designs yet. Create a design above, give it a name, then save it here.</p>";
     for (const c of this.shadowRoot.querySelectorAll("[data-thumb]")) {
       const d = this._data.designs.find((d) => d.id === c.dataset.thumb).design;
       c.width = d.width;
-      c.height = 20;
+      c.height = d.height || 20;
       const ctx = c.getContext("2d");
       d.frames[0].forEach((v, i) => {
         ctx.fillStyle =
@@ -334,9 +334,16 @@ export class HelloFairyDesignLibrary extends HTMLElement {
             "Choose curtains above before saving a favorite.",
           );
         const design = this._data.designs.find((d) => d.id === b.dataset.star);
-        if (enabled && design.design.width !== this.addresses.length * 20)
+        const tileWidth = this.editor?._tileWidth || 20;
+        const tileHeight = this.editor?._height || 20;
+        const designHeight = design.design.height || 20;
+        if (
+          enabled &&
+          (design.design.width !== this.addresses.length * tileWidth ||
+            designHeight !== tileHeight)
+        )
           return this._message(
-            `Choose ${design.design.width / 20} curtain(s) above to match this favorite’s width.`,
+            `Choose ${design.design.width / designHeight} curtain(s) (${designHeight}×${designHeight}) above to match this favorite’s size.`,
           );
         await this._action("set_favorite", {
           design_id: b.dataset.star,
@@ -722,9 +729,15 @@ export class HelloFairyDesignLibrary extends HTMLElement {
   async _open(id) {
     if (!this.editor || this._editorBusy || this.running) return;
     const d = this._data.designs.find((d) => d.id === id);
-    if (d.design.width !== this.addresses.length * 20)
+    const tileWidth = this.editor._tileWidth || 20;
+    const tileHeight = this.editor._height || 20;
+    const designHeight = d.design.height || 20;
+    if (
+      d.design.width !== this.addresses.length * tileWidth ||
+      designHeight !== tileHeight
+    )
       return this._message(
-        `Choose ${d.design.width / 20} curtain(s) above to open this design.`,
+        `Choose ${d.design.width / designHeight} curtain(s) (${designHeight}×${designHeight}) above to open this design.`,
       );
     if (
       !window.confirm(
