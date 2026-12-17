@@ -52,9 +52,7 @@ def build_animation_sequence(
         if len(frame) != pixel_count or any(
             type(p) is not int or not (0 <= p <= 180 or p in (254, 255)) for p in frame
         ):
-            raise ValueError(
-                f"each picture needs exactly {pixel_count} supported integer colors"
-            )
+            raise ValueError(f"each picture needs exactly {pixel_count} supported integer colors")
         checked.append(list(frame))
 
     expected_lengths = expected_da_packet_lengths(pixel_count)

@@ -95,9 +95,7 @@ def build_clear_packet() -> bytes:
     return build_d0_packet(0x03)
 
 
-def pixel_index(
-    x: int, y: int, *, width: int = MATRIX_WIDTH, height: int = MATRIX_HEIGHT
-) -> int:
+def pixel_index(x: int, y: int, *, width: int = MATRIX_WIDTH, height: int = MATRIX_HEIGHT) -> int:
     """Map x/y to the controller's column-major pixel index (0..width*height-1)."""
     if not 0 <= x < width:
         raise ValueError(f"x must be 0..{width - 1}")

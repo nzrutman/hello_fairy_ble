@@ -1631,12 +1631,7 @@ class HelloFairyAPI(NativeControls):
         max_h = max(h for _, h in SUPPORTED_CURTAIN_DIMENSIONS)
         checked = []
         for x, y, color in updates:
-            if (
-                type(x) is not int
-                or type(y) is not int
-                or not 0 <= x < max_w
-                or not 0 <= y < max_h
-            ):
+            if type(x) is not int or type(y) is not int or not 0 <= x < max_w or not 0 <= y < max_h:
                 raise ValueError(
                     f"pixel position must be integer coordinates within {max_w}x{max_h}"
                 )
