@@ -139,13 +139,14 @@ class DeviceStatus extends HTMLElement {
       const u = this._devices.find((d) => d.address === c.dataset.address)
         ?.snapshot?.last_upload;
       const f = u?.frames[Number(c.dataset.index)];
-      if (!f || f.length !== 400) continue;
-      c.width = 20;
-      c.height = 20;
+      const size = f?.length === 900 ? 30 : f?.length === 400 ? 20 : 0;
+      if (!size) continue;
+      c.width = size;
+      c.height = size;
       const ctx = c.getContext("2d");
       f.forEach((p, i) => {
         ctx.fillStyle = p === 254 ? "#09111e" : pixelCss(p);
-        ctx.fillRect(i % 20, Math.floor(i / 20), 1, 1);
+        ctx.fillRect(i % size, Math.floor(i / size), 1, 1);
       });
     }
   }

@@ -2,7 +2,7 @@
 https://github.com/tonylofgren/aurora-smart-home
 """
 
-from .pixel_protocol import validate_color_byte
+from .pixel_protocol import SUPPORTED_CURTAIN_DIMENSIONS, validate_color_byte
 
 # A self-authored 3×5 font, avoiding bundled vendor art or external font files.
 _ROWS = {
@@ -56,13 +56,18 @@ _ICONS = {
 }
 
 
-def _frame_area(width, area):
-    if type(width) is not int or width not in range(20, 161, 20):
+def _frame_area(width, area, height=20):
+    if (
+        type(height) is not int
+        or (height, height) not in SUPPORTED_CURTAIN_DIMENSIONS
+        or type(width) is not int
+        or width not in range(height, height * 8 + 1, height)
+    ):
         raise ValueError("Choose one to eight curtains")
-    x, y, columns, rows = area if area is not None else (0, 0, width, 20)
+    x, y, columns, rows = area if area is not None else (0, 0, width, height)
     if not (0 <= x and 0 <= y and 0 < columns and 0 < rows):
         raise ValueError("Visible area is invalid")
-    if x + columns > width or y + rows > 20:
+    if x + columns > width or y + rows > height:
         raise ValueError("Visible area is larger than the curtains")
     return x, y, columns, rows
 
@@ -79,11 +84,13 @@ def _draw_line(frame, width, text, x, columns, top, color_byte, *, compact_colon
         left += stride + 1
 
 
-def render_pages(text, width=20, color_byte=0, background_byte=254, icon="none", area=None):
+def render_pages(
+    text, width=20, color_byte=0, background_byte=254, icon="none", area=None, *, height=20
+):
     """Render centered messages, paging text and icons when space is limited."""
     validate_color_byte(color_byte)
     validate_color_byte(background_byte)
-    x, y, columns, rows = _frame_area(width, area)
+    x, y, columns, rows = _frame_area(width, area, height)
     if not isinstance(text, str) or len(text) > 160 or not text and icon == "none":
         raise ValueError("Enter 1–160 characters or choose a notification icon")
     text = text.upper()
@@ -95,10 +102,10 @@ def render_pages(text, width=20, color_byte=0, background_byte=254, icon="none",
         raise ValueError("The visible area is too small for this message")
 
     pages = []
-    background = [background_byte] * (width * 20)
+    background = [background_byte] * (width * height)
     centered_top = y + (rows - 5) // 2
     stacked = icon != "none" and bool(text) and rows >= 13
-    # Retain the original icon at row 2 and text at row 10 on a full curtain.
+    # Retain the original icon at row 2 and text at row 10 on a full 20x20 curtain.
     icon_top = y + max(0, (rows - 16) // 2) if stacked else centered_top
     icon_frame = background.copy()
     if icon != "none":
@@ -120,17 +127,19 @@ def render_pages(text, width=20, color_byte=0, background_byte=254, icon="none",
     return pages
 
 
-def render_clock(now, width=20, clock_format="24h", color_byte=0, background_byte=254, area=None):
+def render_clock(
+    now, width=20, clock_format="24h", color_byte=0, background_byte=254, area=None, *, height=20
+):
     """Render minute precision, with 12h mode using 1–12 without an AM/PM suffix."""
     if clock_format not in ("24h", "12h"):
         raise ValueError("Clock format must be 24h or 12h")
     validate_color_byte(color_byte)
     validate_color_byte(background_byte)
-    x, y, columns, rows = _frame_area(width, area)
+    x, y, columns, rows = _frame_area(width, area, height)
     if columns < 17 or rows < 5:
         raise ValueError("The clock requires a visible area at least 17 columns by 5 rows")
     hour = now.hour if clock_format == "24h" else now.hour % 12 or 12
-    frame = [background_byte] * (width * 20)
+    frame = [background_byte] * (width * height)
     _draw_line(
         frame,
         width,

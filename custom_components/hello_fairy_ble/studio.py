@@ -23,6 +23,7 @@ from .const import DOMAIN
 from .group_state import loaded_device_entries
 from .library import async_setup_library
 from .native_service import async_setup_native
+from .pixel_protocol import MATRIX_HEIGHT, MATRIX_WIDTH, SUPPORTED_CURTAIN_DIMENSIONS
 from .string_studio import async_setup_string_studio, device_kind, reported_led_count
 
 VERSION = "2.4.0"
@@ -117,6 +118,12 @@ def websocket_studio_devices(
     for entry in loaded_device_entries(hass):
         coordinator = entry.runtime_data.coordinator
         bt_name = coordinator.device_name
+        dims = getattr(coordinator, "curtain_dimensions", None)
+        columns, rows = (
+            dims
+            if isinstance(dims, tuple) and dims in SUPPORTED_CURTAIN_DIMENSIONS
+            else (MATRIX_WIDTH, MATRIX_HEIGHT)
+        )
         curtains.append(
             {
                 "address": coordinator.device_address,
@@ -128,6 +135,8 @@ def websocket_studio_devices(
                 "snapshot": coordinator.studio_snapshot,
                 "kind": device_kind(coordinator),
                 "led_count": reported_led_count(coordinator),
+                "columns": columns,
+                "rows": rows,
                 "current_pattern": getattr(
                     getattr(coordinator, "data", None), "current_pattern", None
                 ),

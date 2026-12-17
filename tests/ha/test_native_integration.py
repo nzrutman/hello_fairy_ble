@@ -396,7 +396,7 @@ async def test_bsl78a_music_mode_without_tag_08_succeeds_and_malformed_tail_fail
             {"slot": 0, "hour": 12, "minute": 0, "power": True, "enabled": True, "weekdays": []},
         ),
     ):
-        with pytest.raises(ValueError, match="supports built-in microphone music only"):
+        with pytest.raises(ValueError, match="support built-in microphone music only"):
             await api.set_native(action, payload)
     assert [p[1] for p in packets] == [0]
 
@@ -444,7 +444,7 @@ async def test_bsl78a_451_studio_music_uses_captured_framing_and_status_readback
     assert snapshot["profile_verified"] is False
     assert snapshot["scene_speed_supported"] is False
     assert snapshot["timers_supported"] is False
-    with pytest.raises(ValueError, match="supports built-in microphone music only"):
+    with pytest.raises(ValueError, match="support built-in microphone music only"):
         await api.set_native("clock_sync", {})
 
     result = await api.set_native("music", MUSIC)
