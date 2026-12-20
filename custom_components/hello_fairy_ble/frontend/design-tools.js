@@ -80,10 +80,10 @@ export function checkedRegion(region, width, height = 20) {
   return { x: r.x, y: r.y, width: r.width, height: r.height };
 }
 
-export function mapRegion(pixels, width, region, getPixel) {
-  if (!Array.isArray(pixels) || pixels.length !== width * 20)
+export function mapRegion(pixels, width, region, getPixel, height = 20) {
+  if (!Array.isArray(pixels) || pixels.length !== width * height)
     throw new Error("Invalid canvas dimensions.");
-  const r = checkedRegion(region, width),
+  const r = checkedRegion(region, width, height),
     result = pixels.slice();
   for (let y = 0; y < r.height; y++)
     for (let x = 0; x < r.width; x++)
@@ -110,7 +110,14 @@ export function parsePalette(text) {
   });
 }
 
-export function recolor(pixels, width, region, palette, includeWhite = false) {
+export function recolor(
+  pixels,
+  width,
+  region,
+  palette,
+  includeWhite = false,
+  height = 20,
+) {
   if (
     !Array.isArray(palette) ||
     !palette.length ||
@@ -122,14 +129,20 @@ export function recolor(pixels, width, region, palette, includeWhite = false) {
     )
   )
     throw new Error("Choose a supported palette.");
-  return mapRegion(pixels, width, region, (_x, _y, p) => {
-    if (p === 254 || (p === 255 && !includeWhite)) return p;
-    if (p === 255) return palette[0];
-    const hues = palette.filter((v) => v <= 180);
-    if (!hues.length) return palette[0];
-    const distance = (v) => Math.min(Math.abs(v - p), 180 - Math.abs(v - p));
-    return hues.reduce((a, b) => (distance(a) <= distance(b) ? a : b));
-  });
+  return mapRegion(
+    pixels,
+    width,
+    region,
+    (_x, _y, p) => {
+      if (p === 254 || (p === 255 && !includeWhite)) return p;
+      if (p === 255) return palette[0];
+      const hues = palette.filter((v) => v <= 180);
+      if (!hues.length) return palette[0];
+      const distance = (v) => Math.min(Math.abs(v - p), 180 - Math.abs(v - p));
+      return hues.reduce((a, b) => (distance(a) <= distance(b) ? a : b));
+    },
+    height,
+  );
 }
 
 export function renderText(
@@ -138,8 +151,9 @@ export function renderText(
   region,
   text,
   { color = 0, x = 0, y = 0, scale = 1, wrap = false, clear = false } = {},
+  height = 20,
 ) {
-  const r = checkedRegion(region, width);
+  const r = checkedRegion(region, width, height);
   if (
     ![x, y, scale].every(Number.isInteger) ||
     Math.abs(x) > 1000 ||
@@ -154,7 +168,7 @@ export function renderText(
     throw new Error("Choose a supported text color.");
   if (String(text).length > 240) throw new Error("Use at most 240 characters.");
   const result = clear
-    ? mapRegion(pixels, width, r, () => 254)
+    ? mapRegion(pixels, width, r, () => 254, height)
     : pixels.slice();
   let cx = x,
     cy = y,
@@ -199,8 +213,9 @@ export function transformRegion(
   region,
   operation,
   { tileWidth = 5, tileHeight = 5 } = {},
+  height = 20,
 ) {
-  const r = checkedRegion(region, width);
+  const r = checkedRegion(region, width, height);
   const get = (x, y) =>
     x < 0 || y < 0 || x >= r.width || y >= r.height
       ? 254
@@ -226,18 +241,25 @@ export function transformRegion(
       tileHeight > r.height)
   )
     throw new Error("Tile size must fit inside the selected region.");
-  return mapRegion(pixels, width, r, (x, y) => {
-    if (operation === "flip-h") return get(r.width - 1 - x, y);
-    if (operation === "flip-v") return get(x, r.height - 1 - y);
-    if (operation === "mirror-h") return get(Math.min(x, r.width - 1 - x), y);
-    if (operation === "mirror-v") return get(x, Math.min(y, r.height - 1 - y));
-    if (operation === "rotate-180")
-      return get(r.width - 1 - x, r.height - 1 - y);
-    if (operation === "rotate-90") {
-      const left = Math.floor((r.width - r.height) / 2),
-        top = Math.floor((r.height - r.width) / 2);
-      return get(y - top, r.height - 1 - (x - left));
-    }
-    return get(x % tileWidth, y % tileHeight);
-  });
+  return mapRegion(
+    pixels,
+    width,
+    r,
+    (x, y) => {
+      if (operation === "flip-h") return get(r.width - 1 - x, y);
+      if (operation === "flip-v") return get(x, r.height - 1 - y);
+      if (operation === "mirror-h") return get(Math.min(x, r.width - 1 - x), y);
+      if (operation === "mirror-v")
+        return get(x, Math.min(y, r.height - 1 - y));
+      if (operation === "rotate-180")
+        return get(r.width - 1 - x, r.height - 1 - y);
+      if (operation === "rotate-90") {
+        const left = Math.floor((r.width - r.height) / 2),
+          top = Math.floor((r.height - r.width) / 2);
+        return get(y - top, r.height - 1 - (x - left));
+      }
+      return get(x % tileWidth, y % tileHeight);
+    },
+    height,
+  );
 }

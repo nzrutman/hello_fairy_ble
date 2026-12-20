@@ -86,9 +86,13 @@ from .native_timers import build_clock_sync
 from .pixel_protocol import (
     PIXEL_COUNT,
     PIXEL_OFF,
+    SUPPORTED_CURTAIN_DIMENSIONS,
     build_d0_packet,
     build_draw_mode_packet,
     build_packet,
+    curtain_dimensions,
+    expected_da_packet_lengths,
+    is_supported_diy_curtain,
     iter_pixel_update_packets,
     rgb_to_pixel_byte,
     row_major_frame_to_updates,
@@ -105,7 +109,7 @@ from .string_protocol import (
 
 _LOGGER = logging.getLogger(__name__)
 
-PATCH_VERSION = "2.4.0"
+PATCH_VERSION = "2.5.0"
 PIXEL_WRITE_DELAY = 0.30  # Capture: successive DA writes 298..309 ms apart.
 DRAW_MODE_SETTLE_DELAY = 0.25  # Capture: D0(00) to first DA = 250.990 ms.
 CACHE_REFRESH_SETTLE_DELAY = 1.5  # Allow peripheral/proxy to resume advertising after disconnect.
@@ -354,6 +358,19 @@ class HelloFairyAPI(NativeControls):
     def curtain_profile_captured(self) -> bool:
         """True when the active link reported the captured BSL78A profile."""
         return is_bsl78a(self._device_info)
+
+    @property
+    def curtain_dimensions(self) -> tuple[int, int]:
+        """Return (columns, rows) for this curtain, defaulting to 20x20."""
+        return curtain_dimensions(self._device_info)
+
+    @staticmethod
+    def _dimensions_for_pixel_count(count: int) -> tuple[int, int]:
+        for width, height in SUPPORTED_CURTAIN_DIMENSIONS:
+            if width * height == count:
+                return (width, height)
+        supported = ", ".join(str(w * h) for w, h in sorted(SUPPORTED_CURTAIN_DIMENSIONS))
+        raise ValueError(f"frame must contain {supported} pixels")
 
     @property
     def is_discovered(self) -> bool:
@@ -820,6 +837,8 @@ class HelloFairyAPI(NativeControls):
                 self._reset_native_session()
                 self._native_client = self._client
             self._device_info = info
+            if is_supported_diy_curtain(info) and len(self._diy_frame) != info["led_count"]:
+                self._diy_frame = [PIXEL_OFF] * info["led_count"]
             self._native_extensions = decode_extensions(raw)
             self._info_client = self._client
             self._info_event.set()
@@ -827,12 +846,7 @@ class HelloFairyAPI(NativeControls):
                 self._device_info_callback(dict(info))
             return
         info = self._device_info or {}
-        curtain_units = self._info_client is self._client and (
-            info.get("led_count"),
-            info.get("columns"),
-            info.get("rows"),
-            info.get("diy_type"),
-        ) == (400, 20, 20, 3)
+        curtain_units = self._info_client is self._client and is_supported_diy_curtain(info)
         string_units = self._info_client is self._client and is_string_profile(info)
         # Preserve legacy device scaling unless this exact link reported the
         # known curtain profile or a single-row DIY type 1 string. Both report
@@ -1349,12 +1363,7 @@ class HelloFairyAPI(NativeControls):
         """Fail closed before sending model-specific writes to another device."""
         await self._read_device_info_locked()
         info = self._device_info or {}
-        if (info.get("led_count"), info.get("columns"), info.get("rows"), info.get("diy_type")) != (
-            400,
-            20,
-            20,
-            3,
-        ):
+        if not is_supported_diy_curtain(info):
             reported = (
                 f"model={info.get('model')}, firmware={info.get('firmware')}, "
                 f"led_count={info.get('led_count')}, columns={info.get('columns')}, "
@@ -1362,8 +1371,8 @@ class HelloFairyAPI(NativeControls):
             )
             _LOGGER.warning("DIY blocked for %s: reported %s", self.address, reported)
             raise RuntimeError(
-                "DIY blocked: only a device-reported 400-LED 20x20 DIY type 3 curtain is supported "
-                f"(device reported {reported}); standard light controls remain available"
+                "DIY blocked: only a device-reported 400-LED 20x20 or 900-LED 30x30 DIY type 3 "
+                f"curtain is supported (device reported {reported}); standard light controls remain available"
             )
 
     async def _acquire_real_mtu_locked(self) -> None:
@@ -1494,13 +1503,20 @@ class HelloFairyAPI(NativeControls):
         self._verified_diy_source = current_source
 
     async def _upload_frame_locked(self, frame: Sequence[int]) -> None:
-        """Send one guarded six-packet experiment; no automatic replay."""
-        updates = row_major_frame_to_updates(frame)
-        updates.sort(key=lambda p: p[0] * 20 + p[1])
-        packets = list(iter_pixel_update_packets(updates))
-        if [len(p) for p in packets] != [242, 242, 242, 242, 242, 20]:
+        """Send one guarded full-frame DIY upload; no automatic replay."""
+        width, height = self._dimensions_for_pixel_count(len(frame))
+        updates = row_major_frame_to_updates(frame, width=width, height=height)
+        updates.sort(key=lambda p: p[0] * height + p[1])
+        packets = list(iter_pixel_update_packets(updates, width=width, height=height))
+        if [len(p) for p in packets] != expected_da_packet_lengths(width * height):
             raise RuntimeError("DIY framing invariant failed before any device writes")
         await self._prepare_diy_locked()
+        device_w, device_h = self.curtain_dimensions
+        if (device_w, device_h) != (width, height):
+            raise ValueError(
+                f"frame is {width}x{height} ({len(frame)} pixels), but device reported "
+                f"{device_w}x{device_h} ({device_w * device_h} pixels)"
+            )
         assert self._client is not None
         self._diy_transfer_client = self._client
         started = asyncio.get_running_loop().time()
@@ -1515,17 +1531,19 @@ class HelloFairyAPI(NativeControls):
             await asyncio.sleep(0.0165)  # Capture: 16.482 ms between initialization writes.
             await self._write_packet_locked(build_d0_packet(0x00))
             await asyncio.sleep(DRAW_MODE_SETTLE_DELAY)
+            total_packets = len(packets)
             for number, packet in enumerate(packets, 1):
-                stage = f"DA {number}/6"
+                stage = f"DA {number}/{total_packets}"
                 _LOGGER.debug(
-                    "DIY DA %d/6 bytes=%d first_index=%d elapsed=%.3fs",
+                    "DIY DA %d/%d bytes=%d first_index=%d elapsed=%.3fs",
                     number,
+                    total_packets,
                     len(packet),
                     (number - 1) * 79,
                     asyncio.get_running_loop().time() - started,
                 )
                 await self._write_packet_locked(packet)
-                if number < len(packets):
+                if number < total_packets:
                     await asyncio.sleep(PIXEL_WRITE_DELAY)
             stage = "processing wait"
             await asyncio.sleep(1.20)
@@ -1556,18 +1574,30 @@ class HelloFairyAPI(NativeControls):
         }
         self._last_playback = None
         _LOGGER.debug(
-            "%s six DA packets and finalization transmitted in %.3fs. "
+            "%s %d DA packets and finalization transmitted in %.3fs. "
             "Transport completion only; physical confirmation required.",
             PATCH_VERSION,
+            len(packets),
             asyncio.get_running_loop().time() - started,
         )
 
     async def set_two_picture_animation(self, frames: Sequence[Sequence[int]]) -> None:
         """Upload a captured animation without reconnecting after writes start."""
         frames = tuple(tuple(frame) for frame in frames)
-        sequence = build_animation_sequence(frames)  # Validate every frame before BLE.
+        if not frames:
+            raise ValueError("Animations require two to eight complete pictures")
+        width, height = self._dimensions_for_pixel_count(len(frames[0]))
+        sequence = build_animation_sequence(
+            frames, width=width, height=height
+        )  # Validate every frame before BLE.
         async with self._command_lock:
             await self._prepare_diy_locked()
+            device_w, device_h = self.curtain_dimensions
+            if (device_w, device_h) != (width, height):
+                raise ValueError(
+                    f"animation frames are {width}x{height} ({width * height} pixels), "
+                    f"but device reported {device_w}x{device_h} ({device_w * device_h} pixels)"
+                )
             if len(frames) > animation_frame_limit(self._device_info):
                 raise ValueError(
                     "More than two pictures require a 25025 curtain on firmware 4.7.2 or 4.8.0"
@@ -1621,7 +1651,10 @@ class HelloFairyAPI(NativeControls):
 
     async def clear_pixels(self) -> None:
         """Upload one complete all-off frame after capacity preflight."""
-        await self.set_frame([PIXEL_OFF] * PIXEL_COUNT)
+        async with self._command_lock:
+            await self._prepare_diy_locked()
+            width, height = self.curtain_dimensions
+            await self._upload_frame_locked([PIXEL_OFF] * (width * height))
 
     async def set_pixel(self, x: int, y: int, color_byte: int) -> None:
         await self.set_pixels([(x, y, color_byte)])
@@ -1633,27 +1666,33 @@ class HelloFairyAPI(NativeControls):
         self, updates: Sequence[tuple[int, int, int]], *, enter_draw_mode: bool = True
     ) -> None:
         """Serialize frame edits and only commit the local frame after transfer."""
+        max_w = max(w for w, _ in SUPPORTED_CURTAIN_DIMENSIONS)
+        max_h = max(h for _, h in SUPPORTED_CURTAIN_DIMENSIONS)
         checked = []
         for x, y, color in updates:
-            if (
-                not isinstance(x, int)
-                or not isinstance(y, int)
-                or not 0 <= x < 20
-                or not 0 <= y < 20
-            ):
-                raise ValueError("pixel position must be integer coordinates within 20x20")
+            if type(x) is not int or type(y) is not int or not 0 <= x < max_w or not 0 <= y < max_h:
+                raise ValueError(
+                    f"pixel position must be integer coordinates within {max_w}x{max_h}"
+                )
             checked.append((x, y, validate_color_byte(color)))
         if not checked:
             return
         async with self._command_lock:
+            await self._prepare_diy_locked()
+            width, height = self.curtain_dimensions
+            if any(x >= width or y >= height for x, y, _ in checked):
+                raise ValueError(
+                    f"pixel position must be integer coordinates within {width}x{height}"
+                )
+            if len(self._diy_frame) != width * height:
+                self._diy_frame = [PIXEL_OFF] * (width * height)
             revised = self._diy_frame.copy()
             for x, y, color in checked:
-                revised[y * 20 + x] = color
+                revised[y * width + x] = color
             await self._upload_frame_locked(revised)
 
     async def set_frame(self, pixels: Sequence[int]) -> None:
-        if len(pixels) != PIXEL_COUNT:
-            raise ValueError(f"frame must contain exactly {PIXEL_COUNT} pixels")
+        self._dimensions_for_pixel_count(len(pixels))
         revised = [validate_color_byte(p) for p in pixels]
         async with self._command_lock:
             await self._upload_frame_locked(revised)
@@ -1671,14 +1710,7 @@ class HelloFairyAPI(NativeControls):
                 "native": self._native_snapshot(),
                 "device_info": self._device_info,
                 "animation_max_frames": animation_frame_limit(self._device_info),
-                "diy_supported": self._device_info is not None
-                and (
-                    self._device_info.get("led_count"),
-                    self._device_info.get("columns"),
-                    self._device_info.get("rows"),
-                    self._device_info.get("diy_type"),
-                )
-                == (400, 20, 20, 3),
+                "diy_supported": is_supported_diy_curtain(self._device_info),
             }
         )
 
@@ -1853,7 +1885,11 @@ class HelloFairyAPI(NativeControls):
 
 
 def _in_step_sequence(
-    frames: Sequence[Sequence[int]], playback: tuple[str, str, int, int]
+    frames: Sequence[Sequence[int]],
+    playback: tuple[str, str, int, int],
+    *,
+    width: int = 20,
+    height: int = 20,
 ) -> list[tuple[str, bytes, float]]:
     """Group place, two-picture upload, playback, still picture, playback again."""
     _kind, _movement, speed, brightness = playback
@@ -1863,7 +1899,7 @@ def _in_step_sequence(
     ]
     still = build_playback_commands("picture", "still", speed, brightness)[0]
     sequence = [("group place", GROUP_ALONE_PACKET, IN_STEP_DELAY)]
-    for stage, packet, delay in build_animation_sequence(frames):
+    for stage, packet, delay in build_animation_sequence(frames, width=width, height=height):
         if stage == "captured D0 playback":
             # The captured D0 plays at speed 100 until the playback controls arrive.
             packet = build_packet(0xD0, [5, 0x64, speed, 2])
@@ -1940,7 +1976,10 @@ async def set_two_picture_animations_in_step(
         raise InStepUploadUnavailable(str(err)) from err
     kind, movement, speed, brightness = playback
     frames = [tuple(tuple(frame) for frame in pair) for pair in frames]
-    sequences = [_in_step_sequence(pair, playback) for pair in frames]  # Validate first.
+    width, height = HelloFairyAPI._dimensions_for_pixel_count(len(frames[0][0]))
+    sequences = [
+        _in_step_sequence(pair, playback, width=width, height=height) for pair in frames
+    ]  # Validate first.
     addresses = [api.address for api in apis]
     async with contextlib.AsyncExitStack() as stack:
         # Same lock order for every caller, so concurrent uploads cannot deadlock.
@@ -1955,6 +1994,10 @@ async def set_two_picture_animations_in_step(
         failures = [result for result in results if isinstance(result, BaseException)]
         if failures:
             raise InStepUploadUnavailable(str(failures[0])) from failures[0]
+        if any(api.curtain_dimensions != (width, height) for api in apis):
+            raise InStepUploadUnavailable(
+                f"in-step upload requires all curtains to report {width}x{height} dimensions"
+            )
         for api in apis:
             api._diy_transfer_client = api._client
         stage = "power"
