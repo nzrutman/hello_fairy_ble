@@ -5,6 +5,7 @@
 ## Unreleased
 
 - Prevent Bluetooth discovery from adding a second entry for a manually configured light, including older entries without a unique ID (#45).
+- Use the acquired local BlueZ MTU for curtain uploads when Bleak still reports its default 20-byte write size. Proxy limits remain unchanged. Raspberry Pi hardware confirmation is pending (#47).
 
 ## 2.5.0
 

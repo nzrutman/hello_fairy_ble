@@ -488,6 +488,50 @@ def _make_bluez_client(api, *, acquired_mtu=512, acquire_exc=None):
     return Client(), backend
 
 
+def _local_bluez_client(api, *, capacity=20, mtu=512):
+    client, backend = _make_bluez_client(api, acquired_mtu=mtu)
+    backend.__class__.__module__ = "bleak.backends.bluezdbus.client"
+    backend.__class__.__name__ = "BleakClientBlueZDBus"
+    client.services.get_characteristic(None).max_write_without_response_size = capacity
+    return client
+
+
+async def test_bluez_default_characteristic_size_after_mtu_acquisition(api):
+    initial, _ = _make_bluez_client(api)
+    fresh = _local_bluez_client(api)
+    api._client = initial
+    api.state = True
+    with (
+        patch("bleak_retry_connector.establish_connection", AsyncMock(return_value=fresh)),
+        patch("custom_components.hello_fairy_ble.api.asyncio.sleep", AsyncMock()),
+    ):
+        await api.set_frame([0] * 400)
+    assert api._check_static_capacity_locked() == "local-hci0"
+    assert any(len(call.args[1]) == 242 for call in fresh.write_gatt_char.await_args_list)
+
+
+@pytest.mark.parametrize(("capacity", "mtu"), [(20, 97), (30, 512), (20, 518)])
+async def test_bluez_capacity_still_blocks_unsupported_links(api, capacity, mtu):
+    api._client = _local_bluez_client(api, capacity=capacity, mtu=mtu)
+    await api._acquire_real_mtu_locked()
+    with pytest.raises(RuntimeError, match="blocked before"):
+        api._check_diy_capacity_locked(fresh=True)
+    with pytest.raises(RuntimeError, match="blocked before"):
+        api._check_static_capacity_locked()
+    api._client.write_gatt_char.assert_not_awaited()
+
+
+async def test_non_bluez_default_capacity_is_not_overridden(api):
+    client, _ = _make_bluez_client(api)
+    api._client = client
+    client.services.get_characteristic(None).max_write_without_response_size = 20
+    await api._acquire_real_mtu_locked()
+    with pytest.raises(RuntimeError, match="blocked before"):
+        api._check_diy_capacity_locked(fresh=True)
+    with pytest.raises(RuntimeError, match="blocked before"):
+        api._check_static_capacity_locked()
+
+
 async def test_bluez_acquire_mtu_unblocks_fresh_diy_and_caches_once(api):
     initial, _ = _make_bluez_client(api)
     fresh, fresh_backend = _make_bluez_client(api)
