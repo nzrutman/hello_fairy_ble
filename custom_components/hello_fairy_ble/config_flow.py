@@ -119,9 +119,22 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
         """Offer a device or a virtual curtain group."""
         return self.async_show_menu(step_id="user", menu_options=["device", "group"])
 
+    def _configured_addresses(self) -> set[str]:
+        """Include manual entries created before the flow assigned unique IDs."""
+        return {
+            address.upper()
+            for entry in self._async_current_entries(include_ignore=True)
+            if entry.data.get("entry_type") != ENTRY_TYPE_GROUP
+            for address in (entry.unique_id, entry.data.get(CONF_ADDRESS))
+            if address
+        }
+
     async def async_step_bluetooth(self, discovery_info: BluetoothServiceInfoBleak) -> FlowResult:
         """Handle Bluetooth discovery of an individual device."""
-        await self.async_set_unique_id(discovery_info.address)
+        address = discovery_info.address.upper()
+        if address in self._configured_addresses():
+            return self.async_abort(reason="already_configured")
+        await self.async_set_unique_id(address)
         self._abort_if_unique_id_configured()
         self._discovery_info = discovery_info
         return await self.async_step_bluetooth_confirm()
@@ -130,13 +143,12 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
         """Pick a discovered device to configure."""
         if user_input is not None:
             address = user_input[CONF_ADDRESS]
-            self._discovery_info = self._discovered_devices[address]
-            return await self.async_step_bluetooth_confirm()
+            return await self.async_step_bluetooth(self._discovered_devices[address])
 
-        current_addresses = self._async_current_ids()
+        current_addresses = self._configured_addresses()
         for discovery_info in async_discovered_service_info(self.hass, False):
             address = discovery_info.address
-            if address in current_addresses or address in self._discovered_devices:
+            if address.upper() in current_addresses or address in self._discovered_devices:
                 continue
             if not _is_hello_fairy(discovery_info):
                 continue
@@ -160,6 +172,8 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
         assert self._discovery_info is not None
         discovery_info = self._discovery_info
         if user_input is not None:
+            if discovery_info.address.upper() in self._configured_addresses():
+                return self.async_abort(reason="already_configured")
             return self.async_create_entry(
                 title=_device_name(discovery_info),
                 data={

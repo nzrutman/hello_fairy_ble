@@ -2,6 +2,10 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
+## Unreleased
+
+- Prevent Bluetooth discovery from adding a second entry for a manually configured light, including older entries without a unique ID (#45).
+
 ## 2.5.0
 
 - Add `30x30` (900-LED) DIY type 3 curtain support, verified on `BSL96` firmware `4.8.0` over an ESPHome Bluetooth proxy. Generalize full-frame static uploads (12 `DA` packets), two-picture animations, virtual multi-curtain frames, per-curtain orientation and hidden edges, clock and message rendering, saved designs, and the Studio canvas editor across `20x20` and `30x30` curtains, and enable Studio capability inspection and built-in microphone music on `BSL96` `4.8.0` (#42 by @diegoosorno).
