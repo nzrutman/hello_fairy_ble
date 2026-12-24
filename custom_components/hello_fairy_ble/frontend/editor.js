@@ -1,9 +1,9 @@
-/** Hello Fairy Curtain Studio - bundled integration editor v2.5.0.
+/** Hello Fairy Curtain Studio - bundled integration editor v2.5.1.
  * Generated with aurora@aurora-smart-home (ha-integration-dev skill)
  * https://github.com/tonylofgren/aurora-smart-home
  */
-import { PATTERNS, makePattern } from "./patterns.js?v=2.5.0";
-import { transformCurtain, visibleArea } from "./orientation.js?v=2.5.0";
+import { PATTERNS, makePattern } from "./patterns.js?v=2.5.1";
+import { transformCurtain, visibleArea } from "./orientation.js?v=2.5.1";
 import {
   PALETTES,
   checkedRegion,
@@ -12,9 +12,9 @@ import {
   recolor,
   renderText,
   transformRegion,
-} from "./design-tools.js?v=2.5.0";
-import { estimateMovement } from "./movement-preview.js?v=2.5.0";
-const VERSION = "2.5.0";
+} from "./design-tools.js?v=2.5.1";
+import { estimateMovement } from "./movement-preview.js?v=2.5.1";
+const VERSION = "2.5.1";
 const ANIMATION_FRAME_IDS = ["a", "b", "3", "4", "5", "6", "7", "8"];
 const OFF = 254;
 const DEFAULT_CURTAINS = [];
