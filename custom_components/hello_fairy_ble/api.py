@@ -109,7 +109,7 @@ from .string_protocol import (
 
 _LOGGER = logging.getLogger(__name__)
 
-PATCH_VERSION = "2.5.0"
+PATCH_VERSION = "2.5.1"
 PIXEL_WRITE_DELAY = 0.30  # Capture: successive DA writes 298..309 ms apart.
 DRAW_MODE_SETTLE_DELAY = 0.25  # Capture: D0(00) to first DA = 250.990 ms.
 CACHE_REFRESH_SETTLE_DELAY = 1.5  # Allow peripheral/proxy to resume advertising after disconnect.
@@ -1237,7 +1237,7 @@ class HelloFairyAPI(NativeControls):
             raise RuntimeError("Static upload preflight: command characteristic unusable")
         try:
             mtu = self._client.mtu_size
-            capacity = char.max_write_without_response_size
+            capacity = self._write_capacity_locked(char, mtu)
         except (AttributeError, NotImplementedError) as err:
             raise RuntimeError("Static upload preflight: transport capacity unavailable") from err
         if (
@@ -1392,6 +1392,28 @@ class HelloFairyAPI(NativeControls):
                 return
             target = getattr(target, "_backend", None)
 
+    def _write_capacity_locked(self, char: BleakGATTCharacteristic, mtu: int) -> int:
+        """Resolve Bleak's 20-byte fallback only for a verified local BlueZ link."""
+        capacity = char.max_write_without_response_size
+        backend = getattr(self._client, "_backend", None)
+        # BlueZ may omit the characteristic MTU property even when AcquireWrite
+        # returned the negotiated MTU. Never infer a proxy's write limit from MTU.
+        if (
+            capacity == 20
+            and type(backend).__module__ == "bleak.backends.bluezdbus.client"
+            and type(backend).__name__ == "BleakClientBlueZDBus"
+            and isinstance(mtu, int)
+            and 23 < mtu <= 517
+            and getattr(backend, "_mtu_size", None) == mtu
+        ):
+            capacity = min(mtu - 3, 512)
+            _LOGGER.debug(
+                "BlueZ reports 20 bytes for characteristic, using %d from acquired MTU %d",
+                capacity,
+                mtu,
+            )
+        return capacity
+
     def _check_diy_capacity_locked(self, *, fresh: bool) -> str:
         """Inspect the exact current connection; never infer capacity from an old client."""
         assert self._client is not None
@@ -1405,7 +1427,7 @@ class HelloFairyAPI(NativeControls):
             raise RuntimeError("DIY preflight: command characteristic is missing")
         try:
             mtu = self._client.mtu_size
-            capacity = char.max_write_without_response_size
+            capacity = self._write_capacity_locked(char, mtu)
         except (AttributeError, NotImplementedError) as err:
             raise RuntimeError(
                 "DIY preflight: transport capacity unavailable; no DIY writes sent"

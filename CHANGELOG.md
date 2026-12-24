@@ -2,6 +2,11 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
+## 2.5.1
+
+- Prevent Bluetooth discovery from adding a second entry for a manually configured light, including older entries without a unique ID (#45).
+- Use the acquired local BlueZ MTU for curtain uploads when Bleak still reports its default 20-byte write size. Proxy limits remain unchanged (#47).
+
 ## 2.5.0
 
 - Add `30x30` (900-LED) DIY type 3 curtain support, verified on `BSL96` firmware `4.8.0` over an ESPHome Bluetooth proxy. Generalize full-frame static uploads (12 `DA` packets), two-picture animations, virtual multi-curtain frames, per-curtain orientation and hidden edges, clock and message rendering, saved designs, and the Studio canvas editor across `20x20` and `30x30` curtains, and enable Studio capability inspection and built-in microphone music on `BSL96` `4.8.0` (#42 by @diegoosorno).

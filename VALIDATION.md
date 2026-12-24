@@ -2,6 +2,13 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
+## 2.5.1
+
+- Python 3.14 on Linux passed all 581 tests with each version of `pytest-homeassistant-custom-component` (`0.13.366` and `0.13.372`). Both runs reported a pytest-socket warning in `test_connection_form_serializes[empty]`.
+- All ten Chromium test suites passed. Ruff lint and format checks passed. Prettier passed on the staged files exported with LF line endings.
+- Discovery tests cover manual setup, older entries without unique IDs and devices added while confirmation is open. Existing duplicate entries are left untouched.
+- Simulated BlueZ tests cover a 512-byte MTU with a reported 20-byte write limit and rejection of insufficient capacity.
+
 ## Hardware verification: 30×30 (900-LED) `BSL96` / `4.8.0` curtain
 
 Physical testing on a 900-LED 30×30 curtain (`model=BSL96`, `firmware=4.8.0`, `led_count=900`, `columns=30`, `rows=30`, `diy_type=3`) behind an ESPHome Bluetooth proxy on Home Assistant verified:

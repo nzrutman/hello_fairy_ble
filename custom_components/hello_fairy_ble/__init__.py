@@ -1,4 +1,4 @@
-"""Hello Fairy BLE integration with built-in Hello Fairy Studio v2.5.0.
+"""Hello Fairy BLE integration with built-in Hello Fairy Studio v2.5.1.
 
 Generated with aurora@aurora-smart-home (ha-integration-dev skill)
 https://github.com/tonylofgren/aurora-smart-home
@@ -950,7 +950,7 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
         _LOGGER.exception(
             "Curtain Studio could not register; standard light controls remain available"
         )
-    _LOGGER.info("Hello Fairy integration 2.5.0 loaded; native curtain animation playback enabled")
+    _LOGGER.info("Hello Fairy integration 2.5.1 loaded; native curtain animation playback enabled")
     return True
 
 
