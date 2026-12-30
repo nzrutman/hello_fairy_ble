@@ -35,9 +35,9 @@ Offsets below are zero-based from the `AA` prefix of a status (`01`) packet, not
 | 8–13 (color mode) | Three two-byte values: hue, saturation, brightness |
 | 8–10 (preset mode) | One-byte scene number followed by two-byte brightness |
 
-## Single-row DIY patterns
+## String DIY patterns
 
-The M60 tree (firmware 0.0.1, 52 pixels) reports DIY type 5 and accepts the same `D0`/`DA` still-picture upload, confirmed against an official-app capture. Other type 5 models are untested.
+Linear DIY type 1 strings report either a single row (for example `M4` on firmware `3.1.2`, `columns=50`, `rows=1`, `led_count=50`) or a single column matching the LED count (for example `PLined99` on firmware `4.0.1`, `columns=1`, `rows=99`, `led_count=99`). Both use zero-based linear pixel indexes along the string. The M60 tree (firmware `0.0.1`, 52 pixels) reports DIY type 5 and accepts the same `D0`/`DA` still-picture upload, confirmed against an official-app capture. Other type 5 models are untested.
 
 DIY type 1 strings hold one picture: the last upload. The controller reports scene **201** while it is showing; that number does not identify a saved pattern or let the integration recall one. Home Assistant stores named patterns locally and uploads the pixels again on recall.
 

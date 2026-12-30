@@ -66,3 +66,28 @@ def test_scene_brightness_is_already_percent():
     report = decode_status(bytes.fromhex("aa01080000000102c90032b1"), scene_divisor=1)
     assert report["scene"] == 201
     assert report["brightness_percent"] == 50
+
+
+def test_single_column_plined99_profile_gate():
+    payload = bytearray(28)
+    payload[0:5] = b"4.0.1"
+    payload[5:13] = b"PLined99"
+    payload[20:22] = (99).to_bytes(2, "big")
+    payload[22] = 1
+    payload[24] = 99
+    payload[26] = 1
+    body = bytes([0xAA, 0x00, len(payload), *payload])
+    info = decode_device_info(body + bytes([sum(body) & 0xFF]))
+    assert info == {
+        "firmware": "4.0.1",
+        "model": "PLined99",
+        "led_count": 99,
+        "columns": 1,
+        "rows": 99,
+        "diy_type": 1,
+    }
+    assert is_string_profile(info)
+    assert not is_string_profile({**info, "columns": 3, "rows": 33})
+    assert not is_string_profile({**info, "rows": 50})
+    assert not is_string_profile({**info, "rows": -1})
+    assert not is_string_profile({**info, "rows": True})

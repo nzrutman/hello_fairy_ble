@@ -1,4 +1,4 @@
-"""Picture DIY for Hello Fairy *string* lights (one row of LEDs, DIY type 1).
+"""Picture DIY for Hello Fairy *string* lights (linear DIY type 1, plus M60 DIY type 5).
 
 Home Assistant independent so packet construction can be unit-tested.
 
@@ -74,17 +74,21 @@ def _is_string_diy(info: dict) -> bool:
 
 
 def is_string_profile(info: dict | None) -> bool:
-    """True for a device-reported single-row string with a known picture upload."""
-    if not info:
+    """True for a device-reported linear string with a known picture upload."""
+    if not isinstance(info, dict):
         return False
     led_count = info.get("led_count")
     rows = info.get("rows")
+    columns = info.get("columns")
     return (
         _is_string_diy(info)
-        and isinstance(rows, int)
-        and rows <= 1
-        and isinstance(led_count, int)
+        and type(led_count) is int
         and 1 <= led_count <= MAX_STRING_LEDS
+        and type(rows) is int
+        and (
+            0 <= rows <= 1
+            or (type(columns) is int and columns == 1 and rows == led_count)
+        )
     )
 
 

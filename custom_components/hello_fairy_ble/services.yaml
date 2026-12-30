@@ -625,8 +625,8 @@ curtain_release_group:
 set_string_pattern:
   name: Set string pattern
   description: >-
-    Upload and show a complete multi-colour pattern on a single-row string light
-    (device-reported DIY type 1, e.g. model M4). Give colours, or the name of a
+    Upload and show a complete multi-colour pattern on a supported string light
+    (linear DIY type 1 such as M4 or PLined99, or M60 DIY type 5). Give colours, or the name of a
     pattern saved under the integration's Configure button. The whole pattern is
     sent each time (about 2-3 seconds); a failed upload is not retried.
   fields:

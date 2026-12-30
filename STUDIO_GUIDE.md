@@ -6,7 +6,7 @@ Open **Hello Fairy Studio** in Home Assistant's sidebar as an administrator. Und
 
 ## String patterns
 
-On a supported single-row string, click or drag across bulbs to paint them. Each bulb can show a saturated hue, white, or off; brightness applies to the whole string. Use **Select** and **Repeat selection** to tile a run of bulbs, or **Pick colour** to copy a bulb. You can also fill, mirror, flip, shift, undo, or redo. The editor uses the reported LED count up to 500, or 50 until it has been read. The old `/hello-fairy-strings` address still opens Studio with a string selected.
+On a supported string light (single-row or single-column DIY type 1, or the 52-pixel M60 tree), click or drag across bulbs to paint them. Each bulb can show a saturated hue, white, or off; brightness applies to the whole string. Use **Select** and **Repeat selection** to tile a run of bulbs, or **Pick colour** to copy a bulb. You can also fill, mirror, flip, shift, undo, or redo. The editor uses the reported LED count up to 500, or 50 until it has been read. The old `/hello-fairy-strings` address still opens Studio with a string selected.
 
 Choose still, scroll forward, scroll backward, blink, or breathe. Adjust speed and brightness in the preview, then choose **Send to lights** to apply the pattern. **Save as new**, **Update**, and **Delete** manage the same named patterns as the device's **Configure** menu. Studio saves the color of each bulb so you can reopen and edit it later.
 

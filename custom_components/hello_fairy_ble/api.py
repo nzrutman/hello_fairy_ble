@@ -849,7 +849,7 @@ class HelloFairyAPI(NativeControls):
         curtain_units = self._info_client is self._client and is_supported_diy_curtain(info)
         string_units = self._info_client is self._client and is_string_profile(info)
         # Preserve legacy device scaling unless this exact link reported the
-        # known curtain profile or a single-row DIY type 1 string. Both report
+        # known curtain profile or a supported string profile. Both report
         # scene brightness in percent. Studio and the HA entity share this decoder.
         report = decode_status(raw, scene_divisor=1 if curtain_units or string_units else 10)
         if report is None:
@@ -1783,7 +1783,7 @@ class HelloFairyAPI(NativeControls):
             }
 
     # ------------------------------------------------------------------
-    # String lights (single row, DIY type 1): full-pattern upload
+    # String lights (linear DIY type 1, or M60 DIY type 5): full-pattern upload
     # ------------------------------------------------------------------
 
     async def _verify_string_device_locked(self) -> dict:
@@ -1793,11 +1793,12 @@ class HelloFairyAPI(NativeControls):
         if not is_string_profile(info):
             reported = (
                 f"model={info.get('model')}, firmware={info.get('firmware')}, "
-                f"led_count={info.get('led_count')}, rows={info.get('rows')}, "
-                f"diy_type={info.get('diy_type')}"
+                f"led_count={info.get('led_count')}, columns={info.get('columns')}, "
+                f"rows={info.get('rows')}, diy_type={info.get('diy_type')}"
             )
             raise RuntimeError(
-                "String patterns need a device-reported single-row DIY type 1 light "
+                "String patterns need a device-reported single-row or single-column "
+                "DIY type 1 light, or M60 DIY type 5 tree "
                 f"(device reported {reported}); standard light controls remain available"
             )
         return info
@@ -1810,7 +1811,11 @@ class HelloFairyAPI(NativeControls):
         if char is None or "write-without-response" not in char.properties:
             raise RuntimeError("String pattern blocked: command characteristic unavailable")
         try:
-            capacity = char.max_write_without_response_size
+            mtu = getattr(self._client, "mtu_size", None)
+        except NotImplementedError:
+            mtu = None
+        try:
+            capacity = self._write_capacity_locked(char, mtu)
         except (AttributeError, NotImplementedError) as err:
             raise RuntimeError(
                 "String pattern blocked: write capacity of this connection is unknown"
