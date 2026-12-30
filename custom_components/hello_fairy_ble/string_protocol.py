@@ -85,10 +85,7 @@ def is_string_profile(info: dict | None) -> bool:
         and type(led_count) is int
         and 1 <= led_count <= MAX_STRING_LEDS
         and type(rows) is int
-        and (
-            0 <= rows <= 1
-            or (type(columns) is int and columns == 1 and rows == led_count)
-        )
+        and (0 <= rows <= 1 or (type(columns) is int and columns == 1 and rows == led_count))
     )
 
 

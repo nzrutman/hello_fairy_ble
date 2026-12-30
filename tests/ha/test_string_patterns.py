@@ -285,9 +285,7 @@ async def test_curtain_profile_is_refused(no_sleep):
 
 async def test_bluez_acquired_mtu_unblocks_string_pattern(no_sleep):
     api, _written = _make_api(capacity=20)
-    bluez_cls = type(
-        "BleakClientBlueZDBus", (), {"__module__": "bleak.backends.bluezdbus.client"}
-    )
+    bluez_cls = type("BleakClientBlueZDBus", (), {"__module__": "bleak.backends.bluezdbus.client"})
     backend = bluez_cls()
     backend._mtu_size = 512
     api._client._backend = backend
