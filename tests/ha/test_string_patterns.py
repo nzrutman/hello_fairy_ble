@@ -47,6 +47,15 @@ M4_PROFILE = {
     "diy_type": 1,
 }
 
+PLINED99_PROFILE = {
+    "firmware": "4.0.1",
+    "model": "PLined99",
+    "led_count": 99,
+    "columns": 1,
+    "rows": 99,
+    "diy_type": 1,
+}
+
 
 def _info_packet(firmware=b"3.1.2", model=b"M4", leds=50, columns=50, rows=1, diy_type=1):
     payload = bytearray(28)
@@ -60,6 +69,9 @@ def _info_packet(firmware=b"3.1.2", model=b"M4", leds=50, columns=50, rows=1, di
 
 
 M4_INFO_PACKET = _info_packet()
+PLINED99_INFO_PACKET = _info_packet(
+    firmware=b"4.0.1", model=b"PLined99", leds=99, columns=1, rows=99, diy_type=1
+)
 SCENE_201_STATUS = bytes.fromhex("aa01080000000102c90064e3")  # captured, scene 201, raw 100
 
 
@@ -156,6 +168,12 @@ def test_render_repeat_and_stretch():
 
 def test_profile_gate():
     assert is_string_profile(M4_PROFILE)
+    assert is_string_profile(PLINED99_PROFILE)
+    assert is_string_profile({**M4_PROFILE, "rows": 0})
+    assert not is_string_profile({**PLINED99_PROFILE, "columns": 3, "rows": 33})
+    assert not is_string_profile({**PLINED99_PROFILE, "rows": 50})
+    assert not is_string_profile({**M4_PROFILE, "rows": -1})
+    assert not is_string_profile({**M4_PROFILE, "rows": True})
     assert not is_string_profile({"led_count": 400, "columns": 20, "rows": 20, "diy_type": 3})
     assert not is_string_profile(None)
 
@@ -245,14 +263,35 @@ async def test_set_string_pattern_powers_on_first(no_sleep):
     assert written[1].hex() == "aa020101ae"
 
 
+async def test_set_string_pattern_uploads_single_column_plined99(no_sleep):
+    api, _written = _make_api(info_packet=PLINED99_INFO_PACKET)
+    api.state = True
+    result = await api.set_string_pattern(StringPattern(colors="red*33, green*33, blue*33"))
+    assert result == {"led_count": 99, "packets": 2}
+
+
 async def test_curtain_profile_is_refused(no_sleep):
     from .conftest import INFO_PACKET
 
     api, written = _make_api(info_packet=INFO_PACKET)
     api.state = True
-    with pytest.raises(RuntimeError, match="single-row DIY type 1"):
+    with pytest.raises(RuntimeError) as exc_info:
         await api.set_string_pattern(StringPattern(colors="red"))
+    msg = str(exc_info.value)
+    assert "single-row or single-column DIY type 1" in msg
+    assert "columns=20, rows=20, diy_type=3" in msg
     assert [p[1] for p in written] == [0x00]  # nothing but the info query
+
+
+async def test_bluez_acquired_mtu_unblocks_string_pattern(no_sleep):
+    api, _written = _make_api(capacity=20)
+    bluez_cls = type("BleakClientBlueZDBus", (), {"__module__": "bleak.backends.bluezdbus.client"})
+    backend = bluez_cls()
+    backend._mtu_size = 512
+    api._client._backend = backend
+    api.state = True
+    result = await api.set_string_pattern(StringPattern(colors="red"))
+    assert result == {"led_count": 50, "packets": 1}
 
 
 async def test_small_write_capacity_is_refused(no_sleep):

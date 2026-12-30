@@ -1,4 +1,4 @@
-"""Picture DIY for Hello Fairy *string* lights (one row of LEDs, DIY type 1).
+"""Picture DIY for Hello Fairy *string* lights (linear DIY type 1, plus M60 DIY type 5).
 
 Home Assistant independent so packet construction can be unit-tested.
 
@@ -67,18 +67,25 @@ DELAY_SHOW = 0.20
 _TOKEN = re.compile(r"^(?P<color>[^*]+?)\s*(?:\*\s*(?P<count>\d+))?$")
 
 
+def _is_string_diy(info: dict) -> bool:
+    """DIY type 1, or the M60 tree string: type 5, same D0/DA packets in an app capture."""
+    diy_type = info.get("diy_type")
+    return diy_type == 1 or (diy_type == 5 and info.get("model") == "M60")
+
+
 def is_string_profile(info: dict | None) -> bool:
-    """True for a device-reported single-row DIY type 1 light (e.g. M4, 50 LEDs)."""
-    if not info:
+    """True for a device-reported linear string with a known picture upload."""
+    if not isinstance(info, dict):
         return False
     led_count = info.get("led_count")
     rows = info.get("rows")
+    columns = info.get("columns")
     return (
-        info.get("diy_type") == 1
-        and isinstance(rows, int)
-        and rows <= 1
-        and isinstance(led_count, int)
+        _is_string_diy(info)
+        and type(led_count) is int
         and 1 <= led_count <= MAX_STRING_LEDS
+        and type(rows) is int
+        and (0 <= rows <= 1 or (type(columns) is int and columns == 1 and rows == led_count))
     )
 
 

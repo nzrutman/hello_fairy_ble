@@ -2,6 +2,12 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
+## 2.5.2
+
+- Recognize single-column DIY type 1 string lights (`columns=1` with `rows == led_count`, such as the 99-LED `PLined99` on firmware `4.0.1`) in String Studio and `hello_fairy_ble.set_string_pattern`, and include `columns` in string profile rejection diagnostics (#50, reported and hardware-tested by @Zodsmar).
+- Add custom string pattern support for the 52-pixel `M60` tree (`0.0.1`, DIY type 5), verified against an official-app packet capture (#48 by @kleveker).
+- Apply the acquired local BlueZ MTU write-capacity resolution from #47 to string pattern uploads when Bleak reports a stale 20-byte characteristic limit.
+
 ## 2.5.1
 
 - Prevent Bluetooth discovery from adding a second entry for a manually configured light, including older entries without a unique ID (#45).

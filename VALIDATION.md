@@ -2,6 +2,13 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
+## 2.5.2
+
+- M60 tree (`0.0.1`, 52 pixels, DIY type 5) profile recognition, byte-for-byte official-app packet capture vectors, and status brightness decoding are covered in `tests/ha/test_string_m60.py` (#48).
+- Single-column DIY type 1 string support (`columns=1` and `rows == led_count`, e.g. `PLined99` `4.0.1`, 99 LEDs) was hardware-verified by @Zodsmar (#50) and is covered by simulated profile-gate, upload (79 + 20 pixels), and rejection diagnostic tests.
+- Simulated local BlueZ tests cover a 512-byte acquired MTU with a stale 20-byte characteristic write limit for string pattern uploads while keeping non-BlueZ 20-byte links blocked (#47).
+- Pending CI verification on Python 3.14 (`pytest-homeassistant-custom-component` `0.13.366` and `0.13.372`), Chromium browser suites, Ruff, Prettier, and hassfest.
+
 ## 2.5.1
 
 - Python 3.14 on Linux passed all 581 tests with each version of `pytest-homeassistant-custom-component` (`0.13.366` and `0.13.372`). Both runs reported a pytest-socket warning in `test_connection_form_serializes[empty]`.
