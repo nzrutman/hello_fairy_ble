@@ -1,4 +1,4 @@
-"""Pixel/DIY protocol helpers for 20x20 (400-LED) and 30x30 (900-LED) Hello Fairy curtain lights.
+"""Pixel/DIY protocol helpers for 20x20 (400-LED), 20x27 (540-LED) and 30x30 (900-LED) Hello Fairy curtain lights.
 
 Protocol details are based on captures from the Hello Fairy app, the
 reverse-engineering work in yamatt/curtains, and live hardware verification
@@ -17,7 +17,7 @@ HEADER = 0xAA
 MATRIX_WIDTH = 20
 MATRIX_HEIGHT = 20
 PIXEL_COUNT = MATRIX_WIDTH * MATRIX_HEIGHT
-SUPPORTED_CURTAIN_DIMENSIONS: frozenset[tuple[int, int]] = frozenset({(20, 20), (30, 30)})
+SUPPORTED_CURTAIN_DIMENSIONS: frozenset[tuple[int, int]] = frozenset({(20, 20), (20, 27), (30, 30)})
 
 PACKET_PIXEL_MODE = 0xD0
 PACKET_PIXEL_BULK_UPDATE = 0xDA

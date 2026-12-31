@@ -9,6 +9,13 @@
 - Discovery tests cover manual setup, older entries without unique IDs and devices added while confirmation is open. Existing duplicate entries are left untouched.
 - Simulated BlueZ tests cover a 512-byte MTU with a reported 20-byte write limit and rejection of insufficient capacity.
 
+## Hardware verification: 20×27 (540-LED) curtain, firmware `4.5.1`
+
+- Device info reply: `aa001f342e352e3132302a323700000000000000000000021c14011b0203020708031b`.
+- `set_frame` and `set_diy_playback` (`still`, `right`) worked, with pixels in column-major `x * 27 + y` order.
+- Status reports scene brightness as a percentage.
+- Animations, multiple curtains, music and native controls were not tested.
+
 ## Hardware verification: 30×30 (900-LED) `BSL96` / `4.8.0` curtain
 
 Physical testing on a 900-LED 30×30 curtain (`model=BSL96`, `firmware=4.8.0`, `led_count=900`, `columns=30`, `rows=30`, `diy_type=3`) behind an ESPHome Bluetooth proxy on Home Assistant verified:

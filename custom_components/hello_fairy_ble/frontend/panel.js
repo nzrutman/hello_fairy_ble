@@ -20,6 +20,12 @@ const escape = (s) =>
       ],
   );
 
+// Studio artwork needs a square curtain.
+const studioBlocked = (snapshot) =>
+  snapshot?.device_info &&
+  (!snapshot.diy_supported ||
+    snapshot.device_info.columns !== snapshot.device_info.rows);
+
 export class HelloFairyStudioPanel extends HTMLElement {
   constructor() {
     super();
@@ -315,14 +321,13 @@ export class HelloFairyStudioPanel extends HTMLElement {
       .map((address) => {
         const d = this._devices.find((d) => d.address === address),
           i = this._selected.indexOf(address);
-        const note =
-          d.snapshot?.device_info && !d.snapshot.diy_supported
-            ? ' <span class="position">· DIY unavailable for this device type</span>'
-            : !d.discovered
-              ? ' <span class="position">· waiting for Bluetooth discovery</span>'
-              : d.kind === "unknown"
-                ? ' <span class="position">· type not read yet</span>'
-                : "";
+        const note = studioBlocked(d.snapshot)
+          ? ' <span class="position">· DIY unavailable for this device type</span>'
+          : !d.discovered
+            ? ' <span class="position">· waiting for Bluetooth discovery</span>'
+            : d.kind === "unknown"
+              ? ' <span class="position">· type not read yet</span>'
+              : "";
         return `<div class="device"><label><input type="checkbox" data-address="${escape(address)}" ${i >= 0 && this._kind === "curtain" ? "checked" : ""}><span>${escape(d.name)}${note}</span></label>${i >= 0 && this._kind === "curtain" ? `<span class="position">${i + 1}${i === 0 ? " · leftmost" : ""}</span><div class="move"><button data-move="-1" data-address="${escape(address)}" aria-label="Move ${escape(d.name)} left" ${i === 0 ? "disabled" : ""}>←</button><button data-move="1" data-address="${escape(address)}" aria-label="Move ${escape(d.name)} right" ${i === this._selected.length - 1 ? "disabled" : ""}>→</button></div>` : ""}</div>`;
       })
       .join("");
@@ -632,8 +637,8 @@ export class HelloFairyStudioPanel extends HTMLElement {
       this._canvas.setConfig({ title: "Curtain editor", curtains });
       this._layoutSignature = signature;
     }
-    this._canvas._capabilityBlocked = curtains.some(
-      (c) => c.snapshot?.device_info && !c.snapshot.diy_supported,
+    this._canvas._capabilityBlocked = curtains.some((c) =>
+      studioBlocked(c.snapshot),
     );
     this._canvas._animationMaxFrames =
       curtains.length === 1

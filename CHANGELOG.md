@@ -2,6 +2,10 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
+## Unreleased
+
+- Support the drawing actions on `20x27` (540-LED) curtains, and fix their brightness showing 10 times too low in Home Assistant.
+
 ## 2.5.1
 
 - Prevent Bluetooth discovery from adding a second entry for a manually configured light, including older entries without a unique ID (#45).
