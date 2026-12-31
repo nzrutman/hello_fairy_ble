@@ -1371,8 +1371,8 @@ class HelloFairyAPI(NativeControls):
             )
             _LOGGER.warning("DIY blocked for %s: reported %s", self.address, reported)
             raise RuntimeError(
-                "DIY blocked: only a device-reported 400-LED 20x20 or 900-LED 30x30 DIY type 3 "
-                f"curtain is supported (device reported {reported}); standard light controls remain available"
+                "DIY blocked: only a device-reported 400-LED 20x20, 540-LED 20x27 or 900-LED 30x30 "
+                f"DIY type 3 curtain is supported (device reported {reported}); standard light controls remain available"
             )
 
     async def _acquire_real_mtu_locked(self) -> None:

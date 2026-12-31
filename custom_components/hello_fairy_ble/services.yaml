@@ -26,7 +26,7 @@ stop_playlist:
 
 enter_draw_mode:
   name: Enter draw mode
-  description: Put one Hello Fairy 20x20 or 30x30 curtain into DIY drawing mode.
+  description: Put one Hello Fairy 20x20, 20x27 or 30x30 curtain into DIY drawing mode.
   fields:
     address:
       name: Bluetooth address
@@ -38,7 +38,7 @@ enter_draw_mode:
 
 clear_matrix:
   name: Clear matrix
-  description: Clear all pixels (400 on 20x20, 900 on 30x30) on one Hello Fairy curtain.
+  description: Clear all pixels (400 on 20x20, 540 on 20x27, 900 on 30x30) on one Hello Fairy curtain.
   fields:
     address:
       name: Bluetooth address
@@ -49,7 +49,7 @@ clear_matrix:
 
 set_pixel:
   name: Set pixel
-  description: Set one pixel on the curtain DIY matrix (20x20 or 30x30).
+  description: Set one pixel on the curtain DIY matrix (20x20, 20x27 or 30x30).
   fields:
     address:
       name: Bluetooth address
@@ -59,7 +59,7 @@ set_pixel:
         text:
     x:
       name: X
-      description: Horizontal coordinate, 0-19 on 20x20 or 0-29 on 30x30 curtains.
+      description: Horizontal coordinate, 0-19 on 20x20 and 20x27 or 0-29 on 30x30 curtains.
       required: true
       selector:
         number:
@@ -69,7 +69,7 @@ set_pixel:
           mode: box
     y:
       name: Y
-      description: Vertical coordinate, 0-19 on 20x20 or 0-29 on 30x30 curtains.
+      description: Vertical coordinate, 0-19 on 20x20, 0-26 on 20x27 or 0-29 on 30x30 curtains.
       required: true
       selector:
         number:
@@ -95,7 +95,7 @@ set_pixel:
 
 set_frame:
   name: Set curtain frame
-  description: Upload a complete row-major DIY frame (20x20 or 30x30) to one curtain.
+  description: Upload a complete row-major DIY frame (20x20, 20x27 or 30x30) to one curtain.
   fields:
     address:
       name: Bluetooth address
@@ -105,14 +105,14 @@ set_frame:
     pixels:
       name: Pixels
       description: >-
-        Row-major colors matching the curtain size (400 for 20x20, 900 for 30x30). Each item
+        Row-major colors matching the curtain size (400 for 20x20, 540 for 20x27, 900 for 30x30). Each item
         may be a raw 0-180, 254 or 255 DIY byte, #RRGGBB, [r,g,b], or a basic color name.
       required: true
 
 set_virtual_frame:
   name: Set virtual multi-curtain frame
   description: >-
-    Treat multiple same-size curtains (20x20 or 30x30) as one wide virtual canvas and upload
+    Treat multiple same-size curtains (20x20, 20x27 or 30x30) as one wide virtual canvas and upload
     the correct slice to each curtain in order, stopping at the first failure.
   fields:
     addresses:
@@ -154,7 +154,7 @@ set_two_picture_animation:
         text:
     frames:
       name: Animation pictures
-      description: Lists of row-major colors (400 for 20x20, 900 for 30x30), one per picture.
+      description: Lists of row-major colors (400 for 20x20, 540 for 20x27, 900 for 30x30), one per picture.
       required: true
     experimental:
       name: Enable experimental playback
